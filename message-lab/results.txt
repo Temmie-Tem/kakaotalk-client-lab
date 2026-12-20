@@ -1,0 +1,23 @@
+rustc 1.93.1 (01f6ddf75 2026-02-11) (built from a source tarball)
+Host x86_64
+
+running 5 tests
+test tests::a_refusal_is_not_a_timeout ... ok
+test tests::contradictory_ids_leave_first_mapping_intact ... ok
+test tests::independent_rooms_and_local_ids ... ok
+test tests::late_response_and_echo_orders ... ok
+test tests::no_guess_without_confirmation ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+QEMU Linux AArch64
+
+running 5 tests
+test tests::a_refusal_is_not_a_timeout ... ok
+test tests::contradictory_ids_leave_first_mapping_intact ... ok
+test tests::independent_rooms_and_local_ids ... ok
+test tests::late_response_and_echo_orders ... ok
+test tests::no_guess_without_confirmation ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
