@@ -1,0 +1,2 @@
+686250d40937f09786c0dd840be1874ea13bb766ec780f9c8ee82439a40e0216  KakaoTalk_Setup.exe
+9e227efbed7827215564d8a82f59222d7d8eecd9c53ba82ae82d520cafc672bc  extracted/bin/KakaoTalkUI.exe

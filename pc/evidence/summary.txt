@@ -1,0 +1,18 @@
+offline 30s
+  RSS 604.7 MiB, PSS 513.9 MiB, 113 threads
+  CPU over 10-30s: 0.30% of one core
+  6 s 106752 bytes {'talkSetting.db-shm': 32768, 'talkSetting.db-wal': 12392, 'talkSetting.db': 4096, 'actionLog.edb-shm': 32768, 'actionLog.edb-wal': 20632, 'actionLog.edb': 4096}
+  15 s 127352 bytes {'talkSetting.db-shm': 32768, 'talkSetting.db-wal': 12392, 'talkSetting.db': 4096, 'actionLog.edb-shm': 32768, 'actionLog.edb-wal': 41232, 'actionLog.edb': 4096}
+  30 s 127352 bytes {'talkSetting.db-shm': 32768, 'talkSetting.db-wal': 12392, 'talkSetting.db': 4096, 'actionLog.edb-shm': 32768, 'actionLog.edb-wal': 41232, 'actionLog.edb': 4096}
+offline2 30s
+  RSS 633.8 MiB, PSS 549.0 MiB, 113 threads
+  CPU over 10-30s: 0.30% of one core
+  6 s 106752 bytes {'talkSetting.db-shm': 32768, 'talkSetting.db-wal': 12392, 'talkSetting.db': 4096, 'actionLog.edb-shm': 32768, 'actionLog.edb-wal': 20632, 'actionLog.edb': 4096}
+  15 s 127352 bytes {'talkSetting.db-shm': 32768, 'talkSetting.db-wal': 12392, 'talkSetting.db': 4096, 'actionLog.edb-shm': 32768, 'actionLog.edb-wal': 41232, 'actionLog.edb': 4096}
+  30 s 127352 bytes {'talkSetting.db-shm': 32768, 'talkSetting.db-wal': 12392, 'talkSetting.db': 4096, 'actionLog.edb-shm': 32768, 'actionLog.edb-wal': 41232, 'actionLog.edb': 4096}
+qt-software 30s
+  RSS 634.0 MiB, PSS 549.2 MiB, 113 threads
+  CPU over 10-30s: 0.30% of one core
+  6 s 127352 bytes {'talkSetting.db-shm': 32768, 'talkSetting.db-wal': 12392, 'talkSetting.db': 4096, 'actionLog.edb-shm': 32768, 'actionLog.edb-wal': 41232, 'actionLog.edb': 4096}
+  15 s 127352 bytes {'talkSetting.db-shm': 32768, 'talkSetting.db-wal': 12392, 'talkSetting.db': 4096, 'actionLog.edb-shm': 32768, 'actionLog.edb-wal': 41232, 'actionLog.edb': 4096}
+  30 s 127352 bytes {'talkSetting.db-shm': 32768, 'talkSetting.db-wal': 12392, 'talkSetting.db': 4096, 'actionLog.edb-shm': 32768, 'actionLog.edb-wal': 41232, 'actionLog.edb': 4096}

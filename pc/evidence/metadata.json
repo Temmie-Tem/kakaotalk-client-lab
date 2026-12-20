@@ -1,0 +1,65 @@
+{
+  "file_hashes": {
+    "files": {
+      "total": 189,
+      "matched": 189
+    },
+    "optional_files": {
+      "total": 110,
+      "matched": 110
+    }
+  },
+  "extracted_file_count": 339,
+  "bytes_by_path_group": {
+    "other": 4422748,
+    "Qt files": 89303067,
+    "graphics compilers": 20566840,
+    "UI": 62068328
+  },
+  "total_bytes": 176360983,
+  "pe": {
+    "KakaoTalk_Setup.exe": {
+      "CompanyName": "Kakao Corp.",
+      "FileVersion": "26.11.0.552",
+      "ProductName": "KakaoTalk Setup",
+      "ProductVersion": "26.11.0.552",
+      "machine": "IMAGE_FILE_MACHINE_I386",
+      "bytes": 91648416,
+      "sha256": "686250d40937f09786c0dd840be1874ea13bb766ec780f9c8ee82439a40e0216",
+      "qt_imports": []
+    },
+    "KakaoTalkUI.exe": {
+      "CompanyName": "Kakao Corp.",
+      "FileVersion": "26.11.0.552",
+      "ProductName": "KakaoTalk",
+      "ProductVersion": "26.11.0.552",
+      "machine": "IMAGE_FILE_MACHINE_AMD64",
+      "bytes": 62068328,
+      "sha256": "9e227efbed7827215564d8a82f59222d7d8eecd9c53ba82ae82d520cafc672bc",
+      "qt_imports": [
+        "Qt6Concurrent.dll",
+        "Qt6Core.dll",
+        "Qt6Gui.dll",
+        "Qt6Multimedia.dll",
+        "Qt6Network.dll",
+        "Qt6Positioning.dll",
+        "Qt6PrintSupport.dll",
+        "Qt6Qml.dll",
+        "Qt6Quick.dll",
+        "Qt6QuickControls2.dll",
+        "Qt6Svg.dll",
+        "Qt6Widgets.dll"
+      ]
+    },
+    "Qt6Core.dll": {
+      "CompanyName": "The Qt Company Ltd.",
+      "FileVersion": "6.10.3.0",
+      "ProductName": "Qt6",
+      "ProductVersion": "6.10.3.0",
+      "machine": "IMAGE_FILE_MACHINE_AMD64",
+      "bytes": 9809496,
+      "sha256": "3c1252c015c3d852d1bbb486844116a0bde2ab7b55b2fdb90954536fd8f80977",
+      "qt_imports": []
+    }
+  }
+}

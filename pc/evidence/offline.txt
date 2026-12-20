@@ -1,0 +1,27 @@
+KakaoTalk_Setup.exe: OK
+extracted/bin/KakaoTalkUI.exe: OK
+wine-11.0
+Inter-|   Receive                                                |  Transmit
+ face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
+    lo:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0
+Wine initialized
+launch 162 ticks_per_s 100
+sample 1 exit None
+process 212 KakaoTalkUI.exe {"VmHWM": 151312, "VmRSS": 151312, "RssAnon": 113772, "Threads": 1, "Pss": 129744, "cpu_ticks": 40}
+sample 3 exit None
+process 212 KakaoTalkUI.exe {"VmHWM": 198800, "VmRSS": 198800, "RssAnon": 113772, "Threads": 1, "Pss": 177232, "cpu_ticks": 240}
+sample 6 exit None
+process 212 KakaoTalkUI.exe {"VmHWM": 422960, "VmRSS": 422960, "RssAnon": 306052, "Threads": 105, "Pss": 340076, "cpu_ticks": 518}
+files {"users/steamuser/AppData/Local/Kakao/Talk/talkSetting.db-shm": 32768, "users/steamuser/AppData/Local/Kakao/Talk/talkSetting.db-wal": 12392, "users/steamuser/AppData/Local/Kakao/Talk/talkSetting.db": 4096, "users/steamuser/AppData/Local/Kakao/Talk/update_logs/update_log_2026-12-19.txt": 77, "users/steamuser/AppData/Local/Kakao/Talk/users/actionLog.edb-shm": 32768, "users/steamuser/AppData/Local/Kakao/Talk/users/actionLog.edb-wal": 20632, "users/steamuser/AppData/Local/Kakao/Talk/users/actionLog.edb": 4096, "users/steamuser/AppData/Local/Kakao/Talk/file_integrity_logs/file_integrity_log_2026-12-19.txt": 0, "users/steamuser/AppData/Local/Kakao/Talk/.sentry-native/a3fa5756-f70a-4416-99fb-83e974c879fc.run.lock": 0, "users/steamuser/AppData/Local/Kakao/Talk/.sentry-native/a3fa5756-f70a-4416-99fb-83e974c879fc.run/session.json": 210}
+sample 10 exit None
+process 212 KakaoTalkUI.exe {"VmHWM": 619180, "VmRSS": 619180, "RssAnon": 454932, "Threads": 113, "Pss": 532804, "cpu_ticks": 580}
+sample 15 exit None
+process 212 KakaoTalkUI.exe {"VmHWM": 619180, "VmRSS": 619180, "RssAnon": 454932, "Threads": 113, "Pss": 532811, "cpu_ticks": 582}
+files {"users/steamuser/AppData/Local/Kakao/Talk/talkSetting.db-shm": 32768, "users/steamuser/AppData/Local/Kakao/Talk/talkSetting.db-wal": 12392, "users/steamuser/AppData/Local/Kakao/Talk/talkSetting.db": 4096, "users/steamuser/AppData/Local/Kakao/Talk/update_logs/update_log_2026-12-19.txt": 77, "users/steamuser/AppData/Local/Kakao/Talk/users/actionLog.edb-shm": 32768, "users/steamuser/AppData/Local/Kakao/Talk/users/actionLog.edb-wal": 41232, "users/steamuser/AppData/Local/Kakao/Talk/users/actionLog.edb": 4096, "users/steamuser/AppData/Local/Kakao/Talk/file_integrity_logs/file_integrity_log_2026-12-19.txt": 0, "users/steamuser/AppData/Local/Kakao/Talk/.sentry-native/a3fa5756-f70a-4416-99fb-83e974c879fc.run.lock": 0, "users/steamuser/AppData/Local/Kakao/Talk/.sentry-native/a3fa5756-f70a-4416-99fb-83e974c879fc.run/session.json": 210}
+sample 20 exit None
+process 212 KakaoTalkUI.exe {"VmHWM": 619180, "VmRSS": 619180, "RssAnon": 454932, "Threads": 113, "Pss": 532811, "cpu_ticks": 583}
+sample 25 exit None
+process 212 KakaoTalkUI.exe {"VmHWM": 619180, "VmRSS": 619180, "RssAnon": 454932, "Threads": 113, "Pss": 525783, "cpu_ticks": 584}
+sample 30 exit None
+process 212 KakaoTalkUI.exe {"VmHWM": 619180, "VmRSS": 619180, "RssAnon": 454932, "Threads": 113, "Pss": 526233, "cpu_ticks": 586}
+files {"users/steamuser/AppData/Local/Kakao/Talk/talkSetting.db-shm": 32768, "users/steamuser/AppData/Local/Kakao/Talk/talkSetting.db-wal": 12392, "users/steamuser/AppData/Local/Kakao/Talk/talkSetting.db": 4096, "users/steamuser/AppData/Local/Kakao/Talk/update_logs/update_log_2026-12-19.txt": 77, "users/steamuser/AppData/Local/Kakao/Talk/users/actionLog.edb-shm": 32768, "users/steamuser/AppData/Local/Kakao/Talk/users/actionLog.edb-wal": 41232, "users/steamuser/AppData/Local/Kakao/Talk/users/actionLog.edb": 4096, "users/steamuser/AppData/Local/Kakao/Talk/file_integrity_logs/file_integrity_log_2026-12-19.txt": 0, "users/steamuser/AppData/Local/Kakao/Talk/.sentry-native/a3fa5756-f70a-4416-99fb-83e974c879fc.run.lock": 0, "users/steamuser/AppData/Local/Kakao/Talk/.sentry-native/a3fa5756-f70a-4416-99fb-83e974c879fc.run/session.json": 210}

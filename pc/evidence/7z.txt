@@ -1,0 +1,411 @@
+
+7-Zip 26.00 (x64) : Copyright (c) 1999-2026 Igor Pavlov : 2026-02-12
+ 64-bit locale=C.UTF-8 Threads:22 OPEN_MAX:524288, ASM
+
+Scanning the drive for archives:
+1 file, 91648416 bytes (88 MiB)
+
+Listing archive: KakaoTalk_Setup.exe
+
+--
+Path = KakaoTalk_Setup.exe
+Type = PE
+Physical Size = 91648416
+CPU = x86
+Characteristics = Executable 32-bit NoRelocs NoLineNums NoLocalSyms
+Created = 2025-03-09 08:05:20
+Headers Size = 1024
+Checksum = 91652788
+Image Size = 430080
+Section Alignment = 4096
+File Alignment = 512
+Code Size = 26624
+Initialized Data Size = 139776
+Uninitialized Data Size = 2048
+Linker Version = 6.0
+OS Version = 4.0
+Image Version = 6.0
+Subsystem Version = 4.0
+Subsystem = Windows GUI
+DLL Characteristics = Relocated NX-Compatible NoSEH TerminalServerAware
+Stack Reserve = 1048576
+Stack Commit = 4096
+Heap Reserve = 1048576
+Heap Commit = 4096
+Virtual Address = 0x400000
+Comment = 
+{
+FileVersion: 26.11.0.552
+ProductVersion: 26.11.0.552
+CompanyName: Kakao Corp.
+FileDescription: KakaoTalk Setup
+LegalCopyright: Copyright © Kakao Corp. All rights reserved.
+ProductName: KakaoTalk Setup
+Data Directories: 16
+{
+index=1 name=IMPORT VA=0x84FC Size=160
+index=2 name=RESOURCE VA=0x54000 Size=85176
+index=4 name=SECURITY VA=0x5764948 Size=10328
+index=12 name=IAT VA=0x8000 Size=680
+}
+}
+----
+Path = [0]
+Size = 91518280
+Packed Size = 91518280
+Virtual Size = 91518280
+Offset = 119808
+--
+Path = [0]
+Type = Nsis
+Physical Size = 91518273
+Tail Size = 7
+Method = LZMA:23
+Solid = +
+Headers Size = 133872
+Embedded Stub Size = 0
+SubType = NSIS-3 Unicode BadCmd=13
+
+   Date      Time    Attr         Size   Compressed  Name
+------------------- ----- ------------ ------------  ------------------------
+                    .....        12288     91518269  $PLUGINSDIR/System.dll
+                    .....         4096               $PLUGINSDIR/UserInfo.dll
+                    .....         9728               $PLUGINSDIR/nsDialogs.dll
+                    .....         4608               $PLUGINSDIR/nsResize.dll
+2026-07-15 11:06:40 .....       179664               $PLUGINSDIR/modern-wizard.bmp
+                    .....         5632               $PLUGINSDIR/LangDLL.dll
+                    .....         4608               $PLUGINSDIR/nsProcess.dll
+2026-12-15 02:12:02 .....        48598               version.info
+2026-12-15 02:08:22 .....        91736               Qt6/plugins/generic/qtuiotouchplugin.dll
+2026-12-15 02:08:26 .....        64600               Qt6/plugins/iconengines/qsvgicon.dll
+2026-12-15 02:08:30 .....        44632               Qt6/plugins/imageformats/qgif.dll
+2026-12-15 02:08:32 .....        53336               Qt6/plugins/imageformats/qicns.dll
+2026-12-15 02:08:36 .....        44120               Qt6/plugins/imageformats/qico.dll
+2026-12-15 02:08:38 .....       728664               Qt6/plugins/imageformats/qjpeg.dll
+2026-12-15 02:08:42 .....        36440               Qt6/plugins/imageformats/qsvg.dll
+2026-12-15 02:08:44 .....        35416               Qt6/plugins/imageformats/qtga.dll
+2026-12-15 02:08:48 .....        34392               Qt6/plugins/imageformats/qwbmp.dll
+2026-12-15 02:08:52 .....       418904               Qt6/plugins/imageformats/qwebp.dll
+2026-12-15 02:08:54 .....       280664               Qt6/plugins/multimedia/windowsmediaplugin.dll
+2026-12-15 02:08:58 .....        74840               Qt6/plugins/networkinformation/qnetworklistmanager.dll
+2026-12-15 02:09:00 .....       952920               Qt6/plugins/platforms/qwindows.dll
+2026-12-15 02:09:04 .....        78424               Qt6/plugins/position/qtposition_nmea.dll
+2026-12-15 02:09:06 .....        72280               Qt6/plugins/position/qtposition_positionpoll.dll
+2026-12-15 02:09:10 .....        63064               Qt6/plugins/position/qtposition_winrt.dll
+2026-12-15 02:09:14 .....       195672               Qt6/plugins/qmltooling/qmldbg_debugger.dll
+2026-12-15 02:09:16 .....        97368               Qt6/plugins/qmltooling/qmldbg_inspector.dll
+2026-12-15 02:09:20 .....        36440               Qt6/plugins/qmltooling/qmldbg_local.dll
+2026-12-15 02:09:22 .....        33368               Qt6/plugins/qmltooling/qmldbg_messages.dll
+2026-12-15 02:09:26 .....        46168               Qt6/plugins/qmltooling/qmldbg_native.dll
+2026-12-15 02:09:30 .....        68184               Qt6/plugins/qmltooling/qmldbg_nativedebugger.dll
+2026-12-15 02:09:32 .....       185944               Qt6/plugins/qmltooling/qmldbg_preview.dll
+2026-12-15 02:09:36 .....       108120               Qt6/plugins/qmltooling/qmldbg_profiler.dll
+2026-12-15 02:09:38 .....        41560               Qt6/plugins/qmltooling/qmldbg_quickprofiler.dll
+2026-12-15 02:09:42 .....        95832               Qt6/plugins/qmltooling/qmldbg_server.dll
+2026-12-15 02:09:44 .....        33880               Qt6/plugins/qmltooling/qmldbg_tcp.dll
+2026-12-15 02:09:48 .....       227928               Qt6/plugins/styles/qmodernwindowsstyle.dll
+2026-12-15 02:09:52 .....        94296               Qt6/plugins/tls/qcertonlybackend.dll
+2026-12-15 02:09:54 .....       246360               Qt6/plugins/tls/qschannelbackend.dll
+2026-11-13 13:37:52 .....          266               Qt6/qml/Qt/labs/folderlistmodel/qmldir
+2026-12-15 02:09:58 .....        28248               Qt6/qml/Qt/labs/folderlistmodel/qmlfolderlistmodelplugin.dll
+2026-12-15 02:10:00 .....        28248               Qt6/qml/Qt/labs/platform/labsplatformplugin.dll
+2026-11-13 13:37:52 .....          253               Qt6/qml/Qt/labs/platform/qmldir
+2026-12-15 02:10:04 .....        28248               Qt6/qml/Qt/labs/qmlmodels/labsmodelsplugin.dll
+2026-11-13 13:37:52 .....          235               Qt6/qml/Qt/labs/qmlmodels/qmldir
+2026-11-13 13:37:16 .....         2032               Qt6/qml/Qt5Compat/GraphicalEffects/qmldir
+2026-12-15 02:10:08 .....       793688               Qt6/qml/Qt5Compat/GraphicalEffects/qtgraphicaleffectsplugin.dll
+2026-11-13 13:37:16 .....          883               Qt6/qml/Qt5Compat/GraphicalEffects/private/qmldir
+2026-12-15 02:10:10 .....       444504               Qt6/qml/Qt5Compat/GraphicalEffects/private/qtgraphicaleffectsprivateplugin.dll
+2026-11-13 13:37:52 .....          217               Qt6/qml/QtCore/qmldir
+2026-12-15 02:10:14 .....        28248               Qt6/qml/QtCore/qtqmlcoreplugin.dll
+2026-11-13 13:37:18 .....          253               Qt6/qml/QtMultimedia/qmldir
+2026-12-15 02:10:16 .....        30296               Qt6/qml/QtMultimedia/quickmultimediaplugin.dll
+2026-11-13 13:37:52 .....          253               Qt6/qml/QtQml/qmldir
+2026-12-15 02:10:20 .....        28248               Qt6/qml/QtQml/qmlplugin.dll
+2026-12-15 02:10:22 .....        28248               Qt6/qml/QtQml/Models/modelsplugin.dll
+2026-11-13 13:37:52 .....          222               Qt6/qml/QtQml/Models/qmldir
+2026-11-13 13:37:52 .....          252               Qt6/qml/QtQml/WorkerScript/qmldir
+2026-12-15 02:10:26 .....        28248               Qt6/qml/QtQml/WorkerScript/workerscriptplugin.dll
+2026-11-13 13:37:52 .....          215               Qt6/qml/QtQuick/qmldir
+2026-12-15 02:10:30 .....        28248               Qt6/qml/QtQuick/qtquick2plugin.dll
+2026-11-13 13:37:52 .....          667               Qt6/qml/QtQuick/Controls/qmldir
+2026-12-15 02:10:32 .....        38488               Qt6/qml/QtQuick/Controls/qtquickcontrols2plugin.dll
+2026-11-13 13:37:52 .....         4256               Qt6/qml/QtQuick/Controls/Basic/qmldir
+2026-12-15 02:10:36 .....        29272               Qt6/qml/QtQuick/Controls/Basic/qtquickcontrols2basicstyleplugin.dll
+2026-11-13 13:37:52 .....          305               Qt6/qml/QtQuick/Controls/Basic/impl/qmldir
+2026-12-15 02:10:38 .....        28248               Qt6/qml/QtQuick/Controls/Basic/impl/qtquickcontrols2basicstyleimplplugin.dll
+2026-11-13 13:37:52 .....         2799               Qt6/qml/QtQuick/Controls/FluentWinUI3/qmldir
+2026-12-15 02:10:42 .....      3227736               Qt6/qml/QtQuick/Controls/FluentWinUI3/qtquickcontrols2fluentwinui3styleplugin.dll
+2026-11-13 13:37:52 .....          788               Qt6/qml/QtQuick/Controls/FluentWinUI3/impl/qmldir
+2026-12-15 02:10:44 .....        28760               Qt6/qml/QtQuick/Controls/FluentWinUI3/impl/qtquickcontrols2fluentwinui3styleimplplugin.dll
+2026-11-13 13:37:52 .....         3606               Qt6/qml/QtQuick/Controls/Fusion/qmldir
+2026-12-15 02:10:48 .....        29272               Qt6/qml/QtQuick/Controls/Fusion/qtquickcontrols2fusionstyleplugin.dll
+2026-11-13 13:37:52 .....          852               Qt6/qml/QtQuick/Controls/Fusion/impl/qmldir
+2026-12-15 02:10:52 .....        28248               Qt6/qml/QtQuick/Controls/Fusion/impl/qtquickcontrols2fusionstyleimplplugin.dll
+2026-11-13 13:37:52 .....         3552               Qt6/qml/QtQuick/Controls/Imagine/qmldir
+2026-12-15 02:10:54 .....        29272               Qt6/qml/QtQuick/Controls/Imagine/qtquickcontrols2imaginestyleplugin.dll
+2026-11-13 13:37:52 .....          401               Qt6/qml/QtQuick/Controls/Imagine/impl/qmldir
+2026-12-15 02:10:58 .....        28248               Qt6/qml/QtQuick/Controls/Imagine/impl/qtquickcontrols2imaginestyleimplplugin.dll
+2026-11-13 13:37:52 .....         3732               Qt6/qml/QtQuick/Controls/Material/qmldir
+2026-12-15 02:11:04 .....        29272               Qt6/qml/QtQuick/Controls/Material/qtquickcontrols2materialstyleplugin.dll
+2026-11-13 13:37:52 .....         1074               Qt6/qml/QtQuick/Controls/Material/impl/qmldir
+2026-12-15 02:11:08 .....        28248               Qt6/qml/QtQuick/Controls/Material/impl/qtquickcontrols2materialstyleimplplugin.dll
+2026-11-13 13:37:52 .....         3625               Qt6/qml/QtQuick/Controls/Universal/qmldir
+2026-12-15 02:11:10 .....        29272               Qt6/qml/QtQuick/Controls/Universal/qtquickcontrols2universalstyleplugin.dll
+2026-11-13 13:37:52 .....          563               Qt6/qml/QtQuick/Controls/Universal/impl/qmldir
+2026-12-15 02:11:14 .....        28248               Qt6/qml/QtQuick/Controls/Universal/impl/qtquickcontrols2universalstyleimplplugin.dll
+2026-11-13 13:37:52 .....         2114               Qt6/qml/QtQuick/Controls/Windows/qmldir
+2026-12-15 02:11:16 .....       637528               Qt6/qml/QtQuick/Controls/Windows/qtquickcontrols2windowsstyleplugin.dll
+2026-11-13 13:37:52 .....          498               Qt6/qml/QtQuick/Controls/Windows/impl/qmldir
+2026-12-15 02:11:20 .....        28248               Qt6/qml/QtQuick/Controls/Windows/impl/qtquickcontrols2windowsstyleimplplugin.dll
+2026-11-13 13:37:52 .....          295               Qt6/qml/QtQuick/Controls/impl/qmldir
+2026-12-15 02:11:00 .....        28248               Qt6/qml/QtQuick/Controls/impl/qtquickcontrols2implplugin.dll
+2026-11-13 13:37:52 .....          273               Qt6/qml/QtQuick/Dialogs/qmldir
+2026-12-15 02:11:24 .....        28248               Qt6/qml/QtQuick/Dialogs/qtquickdialogsplugin.dll
+2026-11-13 13:37:52 .....         3101               Qt6/qml/QtQuick/Dialogs/quickimpl/qmldir
+2026-12-15 02:11:26 .....        28248               Qt6/qml/QtQuick/Dialogs/quickimpl/qtquickdialogs2quickimplplugin.dll
+2026-12-15 02:11:30 .....        28248               Qt6/qml/QtQuick/Effects/effectsplugin.dll
+2026-11-13 13:37:52 .....          219               Qt6/qml/QtQuick/Effects/qmldir
+2026-11-13 13:37:52 .....          250               Qt6/qml/QtQuick/Layouts/qmldir
+2026-12-15 02:11:32 .....        28248               Qt6/qml/QtQuick/Layouts/qquicklayoutsplugin.dll
+2026-11-13 13:37:52 .....         2348               Qt6/qml/QtQuick/NativeStyle/qmldir
+2026-12-15 02:11:36 .....       908888               Qt6/qml/QtQuick/NativeStyle/qtquickcontrols2nativestyleplugin.dll
+2026-12-15 02:11:38 .....        28248               Qt6/qml/QtQuick/Particles/particlesplugin.dll
+2026-11-13 13:37:52 .....          230               Qt6/qml/QtQuick/Particles/qmldir
+2026-11-13 13:37:52 .....          207               Qt6/qml/QtQuick/Shapes/qmldir
+2026-12-15 02:11:42 .....        28248               Qt6/qml/QtQuick/Shapes/qmlshapesplugin.dll
+2026-11-13 13:37:52 .....          237               Qt6/qml/QtQuick/Templates/qmldir
+2026-12-15 02:11:46 .....        28760               Qt6/qml/QtQuick/Templates/qtquicktemplates2plugin.dll
+2026-11-13 13:37:52 .....          213               Qt6/qml/QtQuick/Window/qmldir
+2026-12-15 02:11:48 .....        29784               Qt6/qml/QtQuick/Window/quickwindowplugin.dll
+2026-11-19 01:30:10 .....          364               Qt6/qml/appUI/ad/banner/qmldir
+2026-11-19 01:30:10 .....          396               Qt6/qml/appUI/ad/richpop/qmldir
+2026-11-19 01:30:10 .....          668               Qt6/qml/appUI/addFriend/qmldir
+2026-11-19 01:30:10 .....          678               Qt6/qml/appUI/birthdayFriendList/qmldir
+2026-11-19 01:30:10 .....         1581               Qt6/qml/appUI/briefingBoard/qmldir
+2026-11-03 15:14:12 .....         1049               Qt6/qml/appUI/capture/qmldir
+2026-11-19 01:30:10 .....          482               Qt6/qml/appUI/channelList/qmldir
+2026-11-19 01:30:14 .....         1785               Qt6/qml/appUI/chat/qmldir
+2026-11-03 15:14:12 .....          215               Qt6/qml/appUI/chat/actions/qmldir
+2026-11-19 01:30:10 .....          526               Qt6/qml/appUI/chat/channel/qmldir
+2026-11-03 15:14:12 .....          432               Qt6/qml/appUI/chat/chatLogExport/qmldir
+2026-11-19 01:30:12 .....          754               Qt6/qml/appUI/chat/chatRoomSetting/qmldir
+2026-11-03 15:14:12 .....          550               Qt6/qml/appUI/chat/chatUtility/qmldir
+2026-12-04 01:30:02 .....         6063               Qt6/qml/appUI/chat/content/qmldir
+2026-11-19 01:30:12 .....         1849               Qt6/qml/appUI/chat/content/balloonFactory/qmldir
+2026-11-03 15:14:14 .....          858               Qt6/qml/appUI/chat/content/moim/qmldir
+2026-11-19 01:30:12 .....          797               Qt6/qml/appUI/chat/content/reaction/qmldir
+2026-11-03 15:14:14 .....          412               Qt6/qml/appUI/chat/content/tag/qmldir
+2026-11-19 01:30:12 .....         1000               Qt6/qml/appUI/chat/decoration/qmldir
+2026-11-03 15:14:12 .....          797               Qt6/qml/appUI/chat/dragForward/qmldir
+2026-11-19 01:30:14 .....         1614               Qt6/qml/appUI/chat/footer/qmldir
+2026-11-19 01:30:14 .....         1085               Qt6/qml/appUI/chat/header/qmldir
+2026-11-03 15:14:16 .....          443               Qt6/qml/appUI/chat/longMessage/qmldir
+2026-11-03 15:14:16 .....          412               Qt6/qml/appUI/chat/markdownViewer/qmldir
+2026-11-19 01:30:14 .....          471               Qt6/qml/appUI/chat/media/qmldir
+2026-11-19 01:30:14 .....         1131               Qt6/qml/appUI/chat/memberList/qmldir
+2026-11-03 15:14:16 .....          304               Qt6/qml/appUI/chat/menu/qmldir
+2026-11-03 15:14:16 .....          789               Qt6/qml/appUI/chat/notification/qmldir
+2026-11-03 15:14:16 .....          224               Qt6/qml/appUI/chat/search/qmldir
+2026-11-19 01:30:10 .....          421               Qt6/qml/appUI/chat/shared/qmldir
+2026-11-19 01:30:14 .....          560               Qt6/qml/appUI/chat/suggest/qmldir
+2026-11-03 15:14:16 .....          372               Qt6/qml/appUI/chat/talkBoard/qmldir
+2026-11-19 01:30:14 .....          647               Qt6/qml/appUI/chat/thread/qmldir
+2026-11-19 01:30:14 .....          617               Qt6/qml/appUI/chatroomFolder/qmldir
+2026-11-19 01:30:16 .....         1770               Qt6/qml/appUI/common/qmldir
+2026-11-03 15:14:18 .....          215               Qt6/qml/appUI/common/scheme/qmldir
+2026-11-03 15:14:18 .....          364               Qt6/qml/appUI/decoEvent/qmldir
+2026-11-27 01:30:00 .....         2811               Qt6/qml/appUI/drawer/qmldir
+2026-11-03 15:14:18 .....          227               Qt6/qml/appUI/drawer/adminLog/qmldir
+2026-11-19 01:30:16 .....         1621               Qt6/qml/appUI/drawer/chatroom/qmldir
+2026-11-19 01:30:16 .....         1038               Qt6/qml/appUI/editProfile/qmldir
+2026-11-19 01:30:16 .....          796               Qt6/qml/appUI/editor/qmldir
+2026-11-19 01:30:16 .....         1912               Qt6/qml/appUI/emoticon/qmldir
+2026-11-19 01:30:16 .....          464               Qt6/qml/appUI/floatingList/qmldir
+2026-11-19 01:30:16 .....          638               Qt6/qml/appUI/forwardList/qmldir
+2026-11-03 15:14:20 .....          411               Qt6/qml/appUI/friendInfo/qmldir
+2026-11-03 15:14:20 .....         1087               Qt6/qml/appUI/hello/qmldir
+2026-11-19 01:30:18 .....         2000               Qt6/qml/appUI/integratedSearch/qmldir
+2026-11-03 15:14:20 .....         1397               Qt6/qml/appUI/login/qmldir
+2026-11-19 01:30:18 .....          640               Qt6/qml/appUI/melon/qmldir
+2026-11-03 15:14:20 .....         1582               Qt6/qml/appUI/menu/qmldir
+2026-11-03 15:14:20 .....          997               Qt6/qml/appUI/migration/qmldir
+2026-11-27 01:30:02 .....          992               Qt6/qml/appUI/moim/qmldir
+2026-11-19 01:30:18 .....         1239               Qt6/qml/appUI/multiProfile/qmldir
+2026-11-19 01:30:18 .....          694               Qt6/qml/appUI/notification/qmldir
+2026-11-19 01:30:18 .....          780               Qt6/qml/appUI/onlineMain/qmldir
+2026-11-19 01:30:18 .....         1646               Qt6/qml/appUI/onlineMain/chatTab/qmldir
+2026-11-19 01:30:18 .....         1428               Qt6/qml/appUI/onlineMain/friendTab/qmldir
+2026-11-03 15:14:22 .....          479               Qt6/qml/appUI/onlineMain/moreTab/qmldir
+2026-11-20 01:30:02 .....         1411               Qt6/qml/appUI/openlink/qmldir
+2026-11-19 01:30:20 .....          865               Qt6/qml/appUI/profile/qmldir
+2026-11-27 01:30:04 .....         1259               Qt6/qml/appUI/profile/common/qmldir
+2026-11-19 01:30:20 .....         4662               Qt6/qml/appUI/profile/decoration/qmldir
+2026-11-03 15:14:22 .....          657               Qt6/qml/appUI/profile/floating/qmldir
+2026-11-19 01:30:20 .....          638               Qt6/qml/appUI/profile/music/qmldir
+2026-11-19 01:30:20 .....          514               Qt6/qml/appUI/profile/postDetailView/qmldir
+2026-11-03 15:14:22 .....          280               Qt6/qml/appUI/profile/shared/qmldir
+2026-11-03 15:14:22 .....          372               Qt6/qml/appUI/profile/wallet/qmldir
+2026-11-19 01:30:20 .....         1157               Qt6/qml/appUI/selectFriendList/qmldir
+2026-11-19 01:30:22 .....         2500               Qt6/qml/appUI/setting/qmldir
+2026-11-03 15:14:24 .....          626               Qt6/qml/appUI/setting/backup/qmldir
+2026-11-03 15:14:24 .....          262               Qt6/qml/appUI/spoiler/qmldir
+2026-11-03 15:14:24 .....          386               Qt6/qml/appUI/teamchat/qmldir
+2026-11-19 01:30:22 .....         1037               Qt6/qml/appUI/teamchat/setting/qmldir
+2026-11-03 15:14:24 .....          395               Qt6/qml/appUI/toolSet/qmldir
+2026-11-19 01:30:22 .....          501               Qt6/qml/appUI/updatedFriendList/qmldir
+2026-11-19 01:30:22 .....         2282               Qt6/qml/appUI/vox/qmldir
+2026-11-19 01:30:22 .....         1030               Qt6/qml/appUI/vox/voiceroom/qmldir
+2026-11-03 15:14:26 .....          373               Qt6/qml/appUI/wallet/qmldir
+2026-11-03 15:14:26 .....          340               Qt6/qml/appUpdate/qmldir
+2026-11-03 15:14:28 .....          373               Qt6/qml/qmlutility/qmldir
+2026-11-03 15:14:28 .....          271               Qt6/qml/qmlutility/actionLog/qmldir
+2026-11-03 15:14:28 .....          239               Qt6/qml/qmlutility/errorHandler/qmldir
+2026-11-03 15:14:28 .....          233               Qt6/qml/qmlutility/eventFilter/qmldir
+2026-11-03 15:14:28 .....          215               Qt6/qml/qmlutility/kakaoUrl/qmldir
+2026-11-24 01:30:12 .....          225               Qt6/qml/style/qmldir
+2026-11-21 01:30:10 .....         4318               Qt6/qml/uicomponent/qmldir
+2026-11-19 01:30:24 .....          364               Qt6/qml/uicomponent/chatRoomList/qmldir
+2026-11-03 15:14:26 .....          239               Qt6/qml/uicomponent/chatRoomList/menu/qmldir
+2026-11-03 15:14:26 .....          236               Qt6/qml/uicomponent/contactList/qmldir
+2026-11-19 01:30:24 .....         1018               Qt6/qml/uicomponent/mediaFrame/qmldir
+2026-11-03 15:14:28 .....          550               Qt6/qml/uicomponent/talkCalendar/qmldir
+2026-11-19 01:30:24 .....         1185               Qt6/qml/uicomponent/universal/qmldir
+2026-12-15 02:08:16 .....       338520               bin/CrashReporter.exe
+2026-12-15 02:08:20 .....     62068328               bin/KakaoTalkUI.exe
+2026-12-15 02:05:56 .....        32344               bin/Qt6Concurrent.dll
+2026-12-15 02:05:58 .....      9809496               bin/Qt6Core.dll
+2026-12-15 02:06:02 .....      8786008               bin/Qt6Gui.dll
+2026-12-15 02:06:04 .....       113240               bin/Qt6LabsFolderListModel.dll
+2026-12-15 02:06:08 .....       277592               bin/Qt6LabsPlatform.dll
+2026-12-15 02:06:12 .....       194136               bin/Qt6LabsQmlModels.dll
+2026-12-15 02:06:14 .....      1208920               bin/Qt6Multimedia.dll
+2026-12-15 02:06:18 .....       283224               bin/Qt6MultimediaQuick.dll
+2026-12-15 02:06:20 .....      6141016               bin/Qt6Network.dll
+2026-12-15 02:06:24 .....      1942104               bin/Qt6OpenGL.dll
+2026-12-15 02:06:26 .....       478808               bin/Qt6Positioning.dll
+2026-12-15 02:06:30 .....       391256               bin/Qt6PrintSupport.dll
+2026-12-15 02:06:34 .....      4982360               bin/Qt6Qml.dll
+2026-12-15 02:06:36 .....       130648               bin/Qt6QmlCore.dll
+2026-12-15 02:06:40 .....       150616               bin/Qt6QmlMeta.dll
+2026-12-15 02:06:44 .....       942680               bin/Qt6QmlModels.dll
+2026-12-15 02:06:46 .....        70744               bin/Qt6QmlWorkerScript.dll
+2026-12-15 02:06:50 .....      6180952               bin/Qt6Quick.dll
+2026-12-15 02:06:52 .....        94808               bin/Qt6QuickControls2.dll
+2026-12-15 02:06:56 .....      1741912               bin/Qt6QuickControls2Basic.dll
+2026-12-15 02:07:00 .....        59480               bin/Qt6QuickControls2BasicStyleImpl.dll
+2026-12-15 02:07:02 .....       199256               bin/Qt6QuickControls2FluentWinUI3StyleImpl.dll
+2026-12-15 02:07:06 .....      1391704               bin/Qt6QuickControls2Fusion.dll
+2026-12-15 02:07:08 .....       158808               bin/Qt6QuickControls2FusionStyleImpl.dll
+2026-12-15 02:07:12 .....      2945112               bin/Qt6QuickControls2Imagine.dll
+2026-12-15 02:07:16 .....        47704               bin/Qt6QuickControls2ImagineStyleImpl.dll
+2026-12-15 02:07:18 .....       278104               bin/Qt6QuickControls2Impl.dll
+2026-12-15 02:07:22 .....      1785432               bin/Qt6QuickControls2Material.dll
+2026-12-15 02:07:24 .....       292440               bin/Qt6QuickControls2MaterialStyleImpl.dll
+2026-12-15 02:07:28 .....      1468504               bin/Qt6QuickControls2Universal.dll
+2026-12-15 02:07:32 .....       108120               bin/Qt6QuickControls2UniversalStyleImpl.dll
+2026-12-15 02:07:34 .....        49240               bin/Qt6QuickControls2WindowsStyleImpl.dll
+2026-12-15 02:07:38 .....       151128               bin/Qt6QuickDialogs2.dll
+2026-12-15 02:07:40 .....      2817624               bin/Qt6QuickDialogs2QuickImpl.dll
+2026-12-15 02:07:44 .....        43608               bin/Qt6QuickDialogs2Utils.dll
+2026-12-15 02:07:46 .....       430168               bin/Qt6QuickEffects.dll
+2026-12-15 02:07:50 .....       293976               bin/Qt6QuickLayouts.dll
+2026-12-15 02:07:54 .....       618584               bin/Qt6QuickParticles.dll
+2026-12-15 02:07:56 .....       338520               bin/Qt6QuickShapes.dll
+2026-12-15 02:08:00 .....      1890392               bin/Qt6QuickTemplates2.dll
+2026-12-15 02:08:02 .....       123992               bin/Qt6SerialPort.dll
+2026-12-15 02:08:06 .....      3736152               bin/Qt6ShaderTools.dll
+2026-12-15 02:08:10 .....       612952               bin/Qt6Svg.dll
+2026-12-15 02:08:12 .....      6113880               bin/Qt6Widgets.dll
+2026-02-25 13:47:58 .....       321696               bin/concrt140.dll
+2026-01-27 06:18:40 .....      4741488               bin/d3dcompiler_47.dll
+2026-01-27 06:18:40 .....     14316920               bin/dxcompiler.dll
+2025-03-11 22:23:20 .....      1508432               bin/dxil.dll
+2026-12-15 02:05:46 .....        47192               bin/icuuc.dll
+2026-12-15 02:05:48 .....        70744               bin/mimalloc-redirect.dll
+2026-12-15 02:05:52 .....       198744               bin/mimalloc.dll
+2026-02-25 13:47:58 .....       553552               bin/msvcp140.dll
+2026-02-25 13:47:58 .....        35488               bin/msvcp140_1.dll
+2026-02-25 13:47:58 .....       278608               bin/msvcp140_2.dll
+2026-02-25 13:47:58 .....        48800               bin/msvcp140_atomic_wait.dll
+2026-02-25 13:47:58 .....        31392               bin/msvcp140_codecvt_ids.dll
+2026-12-15 01:51:46 .....           67               bin/qt.conf
+2026-02-25 13:47:58 .....       123472               bin/vcruntime140.dll
+2026-02-25 13:47:58 .....        47264               bin/vcruntime140_1.dll
+2026-12-05 01:29:20 .....         3185               bin/licenses/qt-corresponding-source/CMakePresets.json
+2026-12-11 01:30:16 .....         1156               bin/licenses/qt-corresponding-source/build-info.txt
+2026-12-03 01:29:20 .....         5160               bin/licenses/qt-corresponding-source/vcpkg.json
+2026-11-13 13:36:40 .....          555               bin/licenses/qt-corresponding-source/custom-triplets/x64-win-static-md-cache.cmake
+2026-07-15 11:06:40 .....         3134               bin/resource/date/CONTRIBUTING
+2026-07-15 11:06:40 .....          257               bin/resource/date/LICENSE
+2026-07-15 11:06:40 .....       178530               bin/resource/date/NEWS
+2026-07-15 11:06:40 .....         2401               bin/resource/date/README
+2026-07-15 11:06:40 .....        62328               bin/resource/date/africa
+2026-07-15 11:06:40 .....        13318               bin/resource/date/antarctica
+2026-07-15 11:06:40 .....       164809               bin/resource/date/asia
+2026-07-15 11:06:40 .....        92695               bin/resource/date/australasia
+2026-07-15 11:06:40 .....         4737               bin/resource/date/backward
+2026-07-15 11:06:40 .....        22668               bin/resource/date/backzone
+2026-07-15 11:06:40 .....         5740               bin/resource/date/calendars
+2026-07-15 11:06:40 .....         1056               bin/resource/date/checklinks.awk
+2026-07-15 11:06:40 .....         4666               bin/resource/date/checktab.awk
+2026-07-15 11:06:40 .....         2847               bin/resource/date/etcetera
+2026-07-15 11:06:40 .....       176352               bin/resource/date/europe
+2026-07-15 11:06:40 .....          416               bin/resource/date/factory
+2026-07-15 11:06:40 .....         4737               bin/resource/date/iso3166.tab
+2026-07-15 11:06:40 .....        10922               bin/resource/date/leap-seconds.list
+2026-07-15 11:06:40 .....         2637               bin/resource/date/leapseconds
+2026-07-15 11:06:40 .....         3753               bin/resource/date/leapseconds.awk
+2026-07-15 11:06:40 .....       158209               bin/resource/date/northamerica
+2026-07-15 11:06:40 .....         1278               bin/resource/date/pacificnew
+2026-07-15 11:06:40 .....        90294               bin/resource/date/southamerica
+2026-07-15 11:06:40 .....         1633               bin/resource/date/systemv
+2026-07-15 11:06:40 .....        32071               bin/resource/date/talktimezonelist.xml
+2026-07-15 11:06:40 .....        58647               bin/resource/date/theory.html
+2026-07-15 11:06:40 .....            7               bin/resource/date/version
+2026-07-15 11:06:40 .....        50083               bin/resource/date/windowsZones.xml
+2026-07-15 11:06:40 .....          792               bin/resource/date/yearistype.sh
+2026-07-15 11:06:40 .....         3818               bin/resource/date/ziguard.awk
+2026-07-15 11:06:40 .....         8768               bin/resource/date/zishrink.awk
+2026-07-15 11:06:40 .....        19876               bin/resource/date/zone.tab
+2026-07-15 11:06:40 .....        18322               bin/resource/date/zone1970.tab
+2026-07-15 11:06:40 .....         1506               bin/resource/date/zoneinfo2tdf.pl
+2026-07-15 11:06:40 .....       110340               bin/resource/sound/face_talk_wait_0.mp3
+2026-07-15 11:06:40 .....       167328               bin/resource/sound/face_talk_wait_1.mp3
+2026-07-15 11:06:40 .....       262216               bin/resource/sound/group_call_join_test.wav
+2026-07-15 11:06:40 .....       104472               bin/resource/sound/voice_talk_wait_0.mp3
+2026-07-15 11:06:40 .....       200268               bin/resource/sound/voice_talk_wait_1.mp3
+2026-12-15 01:51:46 .....       172037               translations/Qt6/qt_ar.qm
+2026-12-15 01:51:46 .....       249759               translations/Qt6/qt_bg.qm
+2026-12-15 01:51:46 .....       324507               translations/Qt6/qt_ca.qm
+2026-12-15 01:51:46 .....       190560               translations/Qt6/qt_cs.qm
+2026-12-15 01:51:46 .....       265100               translations/Qt6/qt_da.qm
+2026-12-15 01:51:46 .....       349372               translations/Qt6/qt_de.qm
+2026-12-15 01:51:46 .....           33               translations/Qt6/qt_en.qm
+2026-12-15 01:51:46 .....       244469               translations/Qt6/qt_es.qm
+2026-12-15 01:51:46 .....       189261               translations/Qt6/qt_fa.qm
+2026-12-15 01:51:46 .....       259559               translations/Qt6/qt_fi.qm
+2026-12-15 01:51:46 .....       226558               translations/Qt6/qt_fr.qm
+2026-12-15 01:51:46 .....       189580               translations/Qt6/qt_gd.qm
+2026-12-15 01:51:46 .....       138690               translations/Qt6/qt_he.qm
+2026-12-15 01:51:46 .....       224679               translations/Qt6/qt_hr.qm
+2026-12-15 01:51:46 .....       320924               translations/Qt6/qt_hu.qm
+2026-12-15 01:51:46 .....       178284               translations/Qt6/qt_it.qm
+2026-12-15 01:51:46 .....       191193               translations/Qt6/qt_ja.qm
+2026-12-15 01:51:48 .....       312244               translations/Qt6/qt_ka.qm
+2026-12-15 01:51:48 .....       219569               translations/Qt6/qt_ko.qm
+2026-12-15 01:51:48 .....       315764               translations/Qt6/qt_lg.qm
+2026-12-15 01:51:48 .....       207499               translations/Qt6/qt_lv.qm
+2026-12-15 01:51:48 .....       291883               translations/Qt6/qt_nl.qm
+2026-12-15 01:51:48 .....       275220               translations/Qt6/qt_nn.qm
+2026-12-15 01:51:48 .....       241238               translations/Qt6/qt_pl.qm
+2026-12-15 01:51:48 .....       443871               translations/Qt6/qt_pt_BR.qm
+2026-12-15 01:51:48 .....       287222               translations/Qt6/qt_ru.qm
+2026-12-15 01:51:48 .....       184222               translations/Qt6/qt_sk.qm
+2026-12-15 01:51:48 .....       309065               translations/Qt6/qt_sv.qm
+2026-12-15 01:51:48 .....       361280               translations/Qt6/qt_tr.qm
+2026-12-15 01:51:48 .....       249650               translations/Qt6/qt_uk.qm
+2026-12-15 01:51:48 .....       222019               translations/Qt6/qt_zh_CN.qm
+2026-12-15 01:51:48 .....                            translations/Qt6/qt_zh_TW.qm
+------------------- ----- ------------ ------------  ------------------------
+2026-12-15 02:12:02          176224396     91518269  339 files

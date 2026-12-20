@@ -1,0 +1,26 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$(readlink -f "$0")")"
+vm="$HOME/VMs/kakao-win11"
+unit=kakao-win11
+cmd=${1:-open}
+if [ "$cmd" = status ]; then exec python3 machine.py status; fi
+if [ "$cmd" = install ] || [ "$cmd" = open ]; then
+    if ! systemctl --user is-active --quiet "$unit.service"; then
+        mode=start
+        if [ "$cmd" = install ]; then mode=install; fi
+        systemd-run --user --unit="$unit" --collect --property=LimitCORE=0 --property=UMask=0077 --property=NoNewPrivileges=yes --working-directory="$PWD" /usr/bin/python3 -u "$PWD/machine.py" "$mode"
+        for i in {1..60}; do
+            if python3 machine.py status >"$vm/run/state.tmp" 2>/dev/null; then
+                mv "$vm/run/state.tmp" "$vm/run/state.json"
+                break
+            fi
+            sleep .25
+        done
+    fi
+    python3 machine.py status || { journalctl --user -u "$unit.service" -n12 --no-pager; exit 1; }
+    if [ "$cmd" = install ]; then exit; fi
+elif [ "$cmd" != view ]; then
+    echo 'Usage: manage open | status | view | install'; exit 1
+fi
+exec python3 machine.py viewer

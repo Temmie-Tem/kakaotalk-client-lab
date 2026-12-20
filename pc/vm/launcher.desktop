@@ -1,0 +1,12 @@
+[Desktop Entry]
+# Replace /path/to with the actual repository location before installing this file.
+Type=Application
+Name=Windows 11 Pro (KVM)
+Name[ko]=Windows 11 Pro (가상머신)
+Comment=Start the lab VM or reopen its console
+Comment[ko]=기존 리눅스 환경을 유지하면서 실험용 Windows VM을 시작하거나 화면 다시 열기
+Exec=/path/to/kakaotalk-client-lab/pc/vm/manage open
+Icon=computer
+Terminal=false
+Categories=System;Emulator;
+StartupNotify=false

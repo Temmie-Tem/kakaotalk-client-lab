@@ -1,0 +1,18 @@
+_XSERVTransmkdir: Owner of /tmp/.X11-unix should be set to root
+wine-11.0
+Inter-|   Receive                                                |  Transmit
+ face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
+    lo:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0
+wine: created the configuration directory '/tmp/home/prefix'
+wineserver: using server-side synchronization.
+Failed to open /etc/machine-id, error No such file or directory.
+wineserver: using server-side synchronization.
+Failed to open /etc/machine-id, error No such file or directory.
+WineDbg starting on pid 00e0
+0x006ffffff40e45 ntdll+0x10e45: retq 
+Wine-dbg>Backtrace:
+=>0 0x006ffffff40e45 in ntdll (+0x10e45) (0x000000006ff9c0)
+  1 0x006ffffff87393 in ntdll (+0x57393) (0x000000006ff9c0)
+  2 0x006ffffff4574a in ntdll (+0x1574a) (0x000000006ffae0)
+Wine-dbg>Process of pid=00e0 has terminated
+Wine-dbg>

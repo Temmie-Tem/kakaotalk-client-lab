@@ -1,0 +1,161 @@
+PE checksum   : 057682B4
+
+Signature Index: 0  (Primary Signature)
+
+Message digest algorithm  : SHA384
+Current message digest    : FACE843010FC65295BA36B86537D729FA4B389DF3C553415A1C942C5722C2FB62C871A7AC59B86F826F32BDCC4861262 
+Calculated message digest : FACE843010FC65295BA36B86537D729FA4B389DF3C553415A1C942C5722C2FB62C871A7AC59B86F826F32BDCC4861262 
+
+Signer's certificate:
+	------------------
+	Signer #0:
+		Subject: CN=Kakao Corp.,O=Kakao Corp.,L=Jeju-si,ST=Jeju-do,C=KR
+		Issuer : CN=DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA1,O=DigiCert\, Inc.,C=US
+		Serial : 077B831C8BA235491A55EBCDB96D22E6
+		Certificate expiration date:
+			notBefore : Oct 30 00:00:00 2025 GMT
+			notAfter : May 14 23:59:59 2027 GMT
+
+Message digest algorithm: SHA384
+
+Authenticated attributes:
+	Microsoft Individual Code Signing purpose
+	Message digest: 5EE84828D1EE7EF1CF8744368509ACF7EE043C3A9C715328832CF1A6FCEFADF2F5370C1EF9EB50B68ABC0B3359B16AB4 
+
+Countersignatures:
+	Timestamp time: Dec 14 17:13:48 2026 GMT
+	Signing time: Dec 14 17:13:48 2026 GMT
+	Hash Algorithm: sha256
+	Issuer: CN=DigiCert Trusted G4 TimeStamping RSA4096 SHA256 2025 CA1,O=DigiCert\, Inc.,C=US
+	Serial: 084FDC334F7E454EDBC30F8FF9921835
+
+CAfile: /etc/ssl/certs/ca-certificates.crt
+TSA's certificates file: /etc/ssl/certs/ca-certificates.crt
+
+Timestamp verified using:
+	------------------
+	Signer #2:
+		Subject: CN=DigiCert Trusted Root G4,OU=www.digicert.com,O=DigiCert Inc,C=US
+		Issuer : CN=DigiCert Trusted Root G4,OU=www.digicert.com,O=DigiCert Inc,C=US
+		Serial : 059B1B579E8E2132E23907BDA777755C
+		Certificate expiration date:
+			notBefore : Aug  1 12:00:00 2013 GMT
+			notAfter : Jan 15 12:00:00 2038 GMT
+
+	------------------
+	Signer #1:
+		Subject: CN=DigiCert Trusted G4 TimeStamping RSA4096 SHA256 2025 CA1,O=DigiCert\, Inc.,C=US
+		Issuer : CN=DigiCert Trusted Root G4,OU=www.digicert.com,O=DigiCert Inc,C=US
+		Serial : 0DC7AC5705FF21992E4043220C3A4986
+		Certificate expiration date:
+			notBefore : May  7 00:00:00 2025 GMT
+			notAfter : Jan 14 23:59:59 2038 GMT
+
+	------------------
+	Signer #0:
+		Subject: CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1,O=DigiCert\, Inc.,C=US
+		Issuer : CN=DigiCert Trusted G4 TimeStamping RSA4096 SHA256 2025 CA1,O=DigiCert\, Inc.,C=US
+		Serial : 084FDC334F7E454EDBC30F8FF9921835
+		Certificate expiration date:
+			notBefore : Aug  5 00:00:00 2026 GMT
+			notAfter : Nov  4 23:59:59 2037 GMT
+
+TSA's CRL distribution point: http://crl3.digicert.com/DigiCertTrustedG4TimeStampingRSA4096SHA2562025CA1.crl
+Connecting to http://crl3.digicert.com/DigiCertTrustedG4TimeStampingRSA4096SHA2562025CA1.crl
+
+Certificate Revocation List verified using:
+	------------------
+	Signer #2:
+		Subject: CN=DigiCert Trusted Root G4,OU=www.digicert.com,O=DigiCert Inc,C=US
+		Issuer : CN=DigiCert Trusted Root G4,OU=www.digicert.com,O=DigiCert Inc,C=US
+		Serial : 059B1B579E8E2132E23907BDA777755C
+		Certificate expiration date:
+			notBefore : Aug  1 12:00:00 2013 GMT
+			notAfter : Jan 15 12:00:00 2038 GMT
+
+	------------------
+	Signer #1:
+		Subject: CN=DigiCert Trusted G4 TimeStamping RSA4096 SHA256 2025 CA1,O=DigiCert\, Inc.,C=US
+		Issuer : CN=DigiCert Trusted Root G4,OU=www.digicert.com,O=DigiCert Inc,C=US
+		Serial : 0DC7AC5705FF21992E4043220C3A4986
+		Certificate expiration date:
+			notBefore : May  7 00:00:00 2025 GMT
+			notAfter : Jan 14 23:59:59 2038 GMT
+
+	------------------
+	Signer #0:
+		Subject: CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1,O=DigiCert\, Inc.,C=US
+		Issuer : CN=DigiCert Trusted G4 TimeStamping RSA4096 SHA256 2025 CA1,O=DigiCert\, Inc.,C=US
+		Serial : 084FDC334F7E454EDBC30F8FF9921835
+		Certificate expiration date:
+			notBefore : Aug  5 00:00:00 2026 GMT
+			notAfter : Nov  4 23:59:59 2037 GMT
+
+Timestamp Server Signature CRL verification: ok
+
+Timestamp Server Signature verification: ok
+Signature verification time: Dec 14 17:13:48 2026 GMT
+Signing certificate chain verified using:
+	------------------
+	Signer #2:
+		Subject: CN=DigiCert Trusted Root G4,OU=www.digicert.com,O=DigiCert Inc,C=US
+		Issuer : CN=DigiCert Trusted Root G4,OU=www.digicert.com,O=DigiCert Inc,C=US
+		Serial : 059B1B579E8E2132E23907BDA777755C
+		Certificate expiration date:
+			notBefore : Aug  1 12:00:00 2013 GMT
+			notAfter : Jan 15 12:00:00 2038 GMT
+
+	------------------
+	Signer #1:
+		Subject: CN=DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA1,O=DigiCert\, Inc.,C=US
+		Issuer : CN=DigiCert Trusted Root G4,OU=www.digicert.com,O=DigiCert Inc,C=US
+		Serial : 08AD40B260D29C4C9F5ECDA9BD93AED9
+		Certificate expiration date:
+			notBefore : Apr 29 00:00:00 2021 GMT
+			notAfter : Apr 28 23:59:59 2036 GMT
+
+	------------------
+	Signer #0:
+		Subject: CN=Kakao Corp.,O=Kakao Corp.,L=Jeju-si,ST=Jeju-do,C=KR
+		Issuer : CN=DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA1,O=DigiCert\, Inc.,C=US
+		Serial : 077B831C8BA235491A55EBCDB96D22E6
+		Certificate expiration date:
+			notBefore : Oct 30 00:00:00 2025 GMT
+			notAfter : May 14 23:59:59 2027 GMT
+
+CRL distribution point: http://crl3.digicert.com/DigiCertTrustedG4CodeSigningRSA4096SHA3842021CA1.crl
+Connecting to http://crl3.digicert.com/DigiCertTrustedG4CodeSigningRSA4096SHA3842021CA1.crl
+
+Certificate Revocation List verified using:
+	------------------
+	Signer #2:
+		Subject: CN=DigiCert Trusted Root G4,OU=www.digicert.com,O=DigiCert Inc,C=US
+		Issuer : CN=DigiCert Trusted Root G4,OU=www.digicert.com,O=DigiCert Inc,C=US
+		Serial : 059B1B579E8E2132E23907BDA777755C
+		Certificate expiration date:
+			notBefore : Aug  1 12:00:00 2013 GMT
+			notAfter : Jan 15 12:00:00 2038 GMT
+
+	------------------
+	Signer #1:
+		Subject: CN=DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA1,O=DigiCert\, Inc.,C=US
+		Issuer : CN=DigiCert Trusted Root G4,OU=www.digicert.com,O=DigiCert Inc,C=US
+		Serial : 08AD40B260D29C4C9F5ECDA9BD93AED9
+		Certificate expiration date:
+			notBefore : Apr 29 00:00:00 2021 GMT
+			notAfter : Apr 28 23:59:59 2036 GMT
+
+	------------------
+	Signer #0:
+		Subject: CN=Kakao Corp.,O=Kakao Corp.,L=Jeju-si,ST=Jeju-do,C=KR
+		Issuer : CN=DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA1,O=DigiCert\, Inc.,C=US
+		Serial : 077B831C8BA235491A55EBCDB96D22E6
+		Certificate expiration date:
+			notBefore : Oct 30 00:00:00 2025 GMT
+			notAfter : May 14 23:59:59 2027 GMT
+
+Signature CRL verification: ok
+Signature verification: ok
+
+Number of verified signatures: 1
+Succeeded

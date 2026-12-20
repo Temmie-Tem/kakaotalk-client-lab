@@ -1,0 +1,72 @@
+
+7-Zip 26.00 (x64) : Copyright (c) 1999-2026 Igor Pavlov : 2026-02-12
+ 64-bit locale=C.UTF-8 Threads:22 OPEN_MAX:524288, ASM
+
+Scanning the drive for archives:
+1 file, 91648416 bytes (88 MiB)
+
+Extracting archive: KakaoTalk_Setup.exe
+--
+Path = KakaoTalk_Setup.exe
+Type = PE
+Physical Size = 91648416
+CPU = x86
+Characteristics = Executable 32-bit NoRelocs NoLineNums NoLocalSyms
+Created = 2025-03-09 08:05:20
+Headers Size = 1024
+Checksum = 91652788
+Image Size = 430080
+Section Alignment = 4096
+File Alignment = 512
+Code Size = 26624
+Initialized Data Size = 139776
+Uninitialized Data Size = 2048
+Linker Version = 6.0
+OS Version = 4.0
+Image Version = 6.0
+Subsystem Version = 4.0
+Subsystem = Windows GUI
+DLL Characteristics = Relocated NX-Compatible NoSEH TerminalServerAware
+Stack Reserve = 1048576
+Stack Commit = 4096
+Heap Reserve = 1048576
+Heap Commit = 4096
+Virtual Address = 0x400000
+Comment = 
+{
+FileVersion: 26.11.0.552
+ProductVersion: 26.11.0.552
+CompanyName: Kakao Corp.
+FileDescription: KakaoTalk Setup
+LegalCopyright: Copyright © Kakao Corp. All rights reserved.
+ProductName: KakaoTalk Setup
+Data Directories: 16
+{
+index=1 name=IMPORT VA=0x84FC Size=160
+index=2 name=RESOURCE VA=0x54000 Size=85176
+index=4 name=SECURITY VA=0x5764948 Size=10328
+index=12 name=IAT VA=0x8000 Size=680
+}
+}
+----
+Path = [0]
+Size = 91518280
+Packed Size = 91518280
+Virtual Size = 91518280
+Offset = 119808
+--
+Path = [0]
+Type = Nsis
+Physical Size = 91518273
+Tail Size = 7
+Method = LZMA:23
+Solid = +
+Headers Size = 133872
+Embedded Stub Size = 0
+SubType = NSIS-3 Unicode BadCmd=13
+
+Everything is Ok
+
+Files: 339
+Size:       176360983
+Compressed: 91648416
