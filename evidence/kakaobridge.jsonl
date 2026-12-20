@@ -1,0 +1,606 @@
+{"Time":"2026-12-18T17:28:06.006683694Z","Action":"start","Package":"github.com/libhwang50/kakaobridge/cmd/bsondump"}
+{"Time":"2026-12-18T17:28:06.006904241Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/cmd/bsondump","Output":"?   \tgithub.com/libhwang50/kakaobridge/cmd/bsondump\t[no test files]\n"}
+{"Time":"2026-12-18T17:28:06.006947719Z","Action":"skip","Package":"github.com/libhwang50/kakaobridge/cmd/bsondump","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.530576838Z","Action":"start","Package":"github.com/libhwang50/kakaobridge/cmd/kakaobridge"}
+{"Time":"2026-12-18T17:28:06.53064436Z","Action":"start","Package":"github.com/libhwang50/kakaobridge/cmd/kkdump"}
+{"Time":"2026-12-18T17:28:06.53066276Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/cmd/kkdump","Output":"?   \tgithub.com/libhwang50/kakaobridge/cmd/kkdump\t[no test files]\n"}
+{"Time":"2026-12-18T17:28:06.530672029Z","Action":"skip","Package":"github.com/libhwang50/kakaobridge/cmd/kkdump","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.530679897Z","Action":"start","Package":"github.com/libhwang50/kakaobridge/cmd/kkread"}
+{"Time":"2026-12-18T17:28:06.530682508Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/cmd/kkread","Output":"?   \tgithub.com/libhwang50/kakaobridge/cmd/kkread\t[no test files]\n"}
+{"Time":"2026-12-18T17:28:06.530684459Z","Action":"skip","Package":"github.com/libhwang50/kakaobridge/cmd/kkread","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.530687905Z","Action":"start","Package":"github.com/libhwang50/kakaobridge/cmd/kkrenew"}
+{"Time":"2026-12-18T17:28:06.53068991Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/cmd/kkrenew","Output":"?   \tgithub.com/libhwang50/kakaobridge/cmd/kkrenew\t[no test files]\n"}
+{"Time":"2026-12-18T17:28:06.530691494Z","Action":"skip","Package":"github.com/libhwang50/kakaobridge/cmd/kkrenew","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.530696353Z","Action":"start","Package":"github.com/libhwang50/kakaobridge/cmd/kksessions"}
+{"Time":"2026-12-18T17:28:06.530698442Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/cmd/kksessions","Output":"?   \tgithub.com/libhwang50/kakaobridge/cmd/kksessions\t[no test files]\n"}
+{"Time":"2026-12-18T17:28:06.53069998Z","Action":"skip","Package":"github.com/libhwang50/kakaobridge/cmd/kksessions","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.530704598Z","Action":"start","Package":"github.com/libhwang50/kakaobridge/cmd/locoauth"}
+{"Time":"2026-12-18T17:28:06.530706448Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/cmd/locoauth","Output":"?   \tgithub.com/libhwang50/kakaobridge/cmd/locoauth\t[no test files]\n"}
+{"Time":"2026-12-18T17:28:06.530709017Z","Action":"skip","Package":"github.com/libhwang50/kakaobridge/cmd/locoauth","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.530711293Z","Action":"start","Package":"github.com/libhwang50/kakaobridge/cmd/locoprobe"}
+{"Time":"2026-12-18T17:28:06.530712837Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/cmd/locoprobe","Output":"?   \tgithub.com/libhwang50/kakaobridge/cmd/locoprobe\t[no test files]\n"}
+{"Time":"2026-12-18T17:28:06.530714129Z","Action":"skip","Package":"github.com/libhwang50/kakaobridge/cmd/locoprobe","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.530716215Z","Action":"start","Package":"github.com/libhwang50/kakaobridge/kakao"}
+{"Time":"2026-12-18T17:28:06.530786223Z","Action":"start","Package":"github.com/libhwang50/kakaobridge/kknet"}
+{"Time":"2026-12-18T17:28:06.530911409Z","Action":"start","Package":"github.com/libhwang50/kakaobridge/loco"}
+{"Time":"2026-12-18T17:28:06.533163815Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestStillPreviewItemURLIsDerivedFromTheItemKey"}
+{"Time":"2026-12-18T17:28:06.533194858Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestStillPreviewItemURLIsDerivedFromTheItemKey","Output":"=== RUN   TestStillPreviewItemURLIsDerivedFromTheItemKey\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533202107Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestStillPreviewItemURLIsDerivedFromTheItemKey","Output":"--- PASS: TestStillPreviewItemURLIsDerivedFromTheItemKey (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.53321236Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestStillPreviewItemURLIsDerivedFromTheItemKey","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533215535Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAMiniEmojiItemIsAddressedFromItsCode"}
+{"Time":"2026-12-18T17:28:06.533217604Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAMiniEmojiItemIsAddressedFromItsCode","Output":"=== RUN   TestAMiniEmojiItemIsAddressedFromItsCode\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533219944Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAMiniEmojiItemIsAddressedFromItsCode","Output":"--- PASS: TestAMiniEmojiItemIsAddressedFromItsCode (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533221675Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAMiniEmojiItemIsAddressedFromItsCode","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533222983Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestASignedURLSaysHowLongTheSignatureLasts"}
+{"Time":"2026-12-18T17:28:06.533224562Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestASignedURLSaysHowLongTheSignatureLasts","Output":"=== RUN   TestASignedURLSaysHowLongTheSignatureLasts\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533227524Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestASignedURLSaysHowLongTheSignatureLasts","Output":"--- PASS: TestASignedURLSaysHowLongTheSignatureLasts (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533229029Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestASignedURLSaysHowLongTheSignatureLasts","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533230223Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseLoginlistResponse"}
+{"Time":"2026-12-18T17:28:06.533231492Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseLoginlistResponse","Output":"=== RUN   TestParseLoginlistResponse\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533245599Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseLoginlistResponse","Output":"    chatdata_test.go:17: captured response not present: open ../testdata/loginlist_response.bin: no such file or directory\n"}
+{"Time":"2026-12-18T17:28:06.533257738Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseLoginlistResponse","Output":"--- SKIP: TestParseLoginlistResponse (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.53326055Z","Action":"skip","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseLoginlistResponse","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533261991Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestPushBodiesNameTheirChat"}
+{"Time":"2026-12-18T17:28:06.533263204Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestPushBodiesNameTheirChat","Output":"=== RUN   TestPushBodiesNameTheirChat\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533272549Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestPushBodiesNameTheirChat","Output":"--- PASS: TestPushBodiesNameTheirChat (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533274287Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestPushBodiesNameTheirChat","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533276048Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestLeftPushNamesTheChatThatIsGone"}
+{"Time":"2026-12-18T17:28:06.533277143Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestLeftPushNamesTheChatThatIsGone","Output":"=== RUN   TestLeftPushNamesTheChatThatIsGone\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533286863Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestLeftPushNamesTheChatThatIsGone","Output":"--- PASS: TestLeftPushNamesTheChatThatIsGone (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533288798Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestLeftPushNamesTheChatThatIsGone","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533290517Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestDigitalItemAssetIsAnEncryptedWebP"}
+{"Time":"2026-12-18T17:28:06.533291585Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestDigitalItemAssetIsAnEncryptedWebP","Output":"=== RUN   TestDigitalItemAssetIsAnEncryptedWebP\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533302899Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestDigitalItemAssetIsAnEncryptedWebP","Output":"    digitalitem_test.go:15: no capture for kakao_animated_emot_head.hex\n"}
+{"Time":"2026-12-18T17:28:06.533305869Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestDigitalItemAssetIsAnEncryptedWebP","Output":"--- SKIP: TestDigitalItemAssetIsAnEncryptedWebP (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.53330775Z","Action":"skip","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestDigitalItemAssetIsAnEncryptedWebP","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.5333094Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestPlainAssetsAreNotDecrypted"}
+{"Time":"2026-12-18T17:28:06.533310564Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestPlainAssetsAreNotDecrypted","Output":"=== RUN   TestPlainAssetsAreNotDecrypted\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533323531Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestPlainAssetsAreNotDecrypted","Output":"--- PASS: TestPlainAssetsAreNotDecrypted (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.53332821Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestPlainAssetsAreNotDecrypted","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533330099Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAnEditKeepsTheMessageAndSaysSo"}
+{"Time":"2026-12-18T17:28:06.533331235Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAnEditKeepsTheMessageAndSaysSo","Output":"=== RUN   TestAnEditKeepsTheMessageAndSaysSo\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533452912Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAnEditKeepsTheMessageAndSaysSo","Output":"--- PASS: TestAnEditKeepsTheMessageAndSaysSo (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533455168Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAnEditKeepsTheMessageAndSaysSo","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533456407Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAnEditPushWithoutTheMessageIsRefused"}
+{"Time":"2026-12-18T17:28:06.533457596Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAnEditPushWithoutTheMessageIsRefused","Output":"=== RUN   TestAnEditPushWithoutTheMessageIsRefused\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533463767Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAnEditPushWithoutTheMessageIsRefused","Output":"--- PASS: TestAnEditPushWithoutTheMessageIsRefused (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533465405Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAnEditPushWithoutTheMessageIsRefused","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533467833Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestADeletedMessageStaysItselfAndSaysItIsGone"}
+{"Time":"2026-12-18T17:28:06.533470537Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestADeletedMessageStaysItselfAndSaysItIsGone","Output":"=== RUN   TestADeletedMessageStaysItselfAndSaysItIsGone\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533485887Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestADeletedMessageStaysItselfAndSaysItIsGone","Output":"--- PASS: TestADeletedMessageStaysItselfAndSaysItIsGone (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533487981Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestADeletedMessageStaysItselfAndSaysItIsGone","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533489902Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestStylesPointAtTheTextTheyCover"}
+{"Time":"2026-12-18T17:28:06.533491113Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestStylesPointAtTheTextTheyCover","Output":"=== RUN   TestStylesPointAtTheTextTheyCover\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533551651Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestStylesPointAtTheTextTheyCover","Output":"--- PASS: TestStylesPointAtTheTextTheyCover (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533553696Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestStylesPointAtTheTextTheyCover","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.53355512Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAPlainMessageClaimsNoStyles"}
+{"Time":"2026-12-18T17:28:06.533556355Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAPlainMessageClaimsNoStyles","Output":"=== RUN   TestAPlainMessageClaimsNoStyles\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.53355864Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAPlainMessageClaimsNoStyles","Output":"--- PASS: TestAPlainMessageClaimsNoStyles (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.53356024Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAPlainMessageClaimsNoStyles","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533561604Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAReplyNamesTheMessageItQuotes"}
+{"Time":"2026-12-18T17:28:06.533562849Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAReplyNamesTheMessageItQuotes","Output":"=== RUN   TestAReplyNamesTheMessageItQuotes\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533566929Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestDeviceAuthDecodesReplies"}
+{"Time":"2026-12-18T17:28:06.533575414Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestDeviceAuthDecodesReplies","Output":"=== RUN   TestDeviceAuthDecodesReplies\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533579233Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAReplyNamesTheMessageItQuotes","Output":"--- PASS: TestAReplyNamesTheMessageItQuotes (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533580847Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAReplyNamesTheMessageItQuotes","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533582698Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAReplyWithNothingToQuoteIsNotClaimed"}
+{"Time":"2026-12-18T17:28:06.53358393Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAReplyWithNothingToQuoteIsNotClaimed","Output":"=== RUN   TestAReplyWithNothingToQuoteIsNotClaimed\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533586385Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAReplyWithNothingToQuoteIsNotClaimed","Output":"--- PASS: TestAReplyWithNothingToQuoteIsNotClaimed (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533588371Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAReplyWithNothingToQuoteIsNotClaimed","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533592155Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestFeedShapesAreRead"}
+{"Time":"2026-12-18T17:28:06.533593536Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestFeedShapesAreRead","Output":"=== RUN   TestFeedShapesAreRead\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533617478Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestFeedShapesAreRead","Output":"--- PASS: TestFeedShapesAreRead (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533619486Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestFeedShapesAreRead","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533621321Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestFeedNamedSkipsTheInviter"}
+{"Time":"2026-12-18T17:28:06.53362258Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestFeedNamedSkipsTheInviter","Output":"=== RUN   TestFeedNamedSkipsTheInviter\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533631561Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestFeedNamedSkipsTheInviter","Output":"--- PASS: TestFeedNamedSkipsTheInviter (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533633508Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestFeedNamedSkipsTheInviter","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533641746Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestFeedNeedsAFeedType"}
+{"Time":"2026-12-18T17:28:06.533643312Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestFeedNeedsAFeedType","Output":"=== RUN   TestFeedNeedsAFeedType\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533660096Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestFeedNeedsAFeedType","Output":"--- PASS: TestFeedNeedsAFeedType (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533661992Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestFeedNeedsAFeedType","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533663808Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestFeedMemberLeaving"}
+{"Time":"2026-12-18T17:28:06.533665032Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestFeedMemberLeaving","Output":"=== RUN   TestFeedMemberLeaving\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.53367358Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestFeedMemberLeaving","Output":"--- PASS: TestFeedMemberLeaving (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533675451Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestFeedMemberLeaving","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533677277Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAMemberAnswerIsAboutARoom"}
+{"Time":"2026-12-18T17:28:06.533678482Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAMemberAnswerIsAboutARoom","Output":"=== RUN   TestAMemberAnswerIsAboutARoom\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533700399Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAMemberAnswerIsAboutARoom","Output":"--- PASS: TestAMemberAnswerIsAboutARoom (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533702334Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAMemberAnswerIsAboutARoom","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533705594Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAMemberAnswerWithNoOneInIt"}
+{"Time":"2026-12-18T17:28:06.533706673Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAMemberAnswerWithNoOneInIt","Output":"=== RUN   TestAMemberAnswerWithNoOneInIt\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533711294Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAMemberAnswerWithNoOneInIt","Output":"--- PASS: TestAMemberAnswerWithNoOneInIt (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533712832Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAMemberAnswerWithNoOneInIt","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533715028Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestARoomsNameComesFromItsLink"}
+{"Time":"2026-12-18T17:28:06.533716171Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestARoomsNameComesFromItsLink","Output":"=== RUN   TestARoomsNameComesFromItsLink\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533744829Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestARoomsNameComesFromItsLink","Output":"--- PASS: TestARoomsNameComesFromItsLink (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533754123Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestARoomsNameComesFromItsLink","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533756726Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestALinkTheListDoesNotNameIsAnError"}
+{"Time":"2026-12-18T17:28:06.533758084Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestALinkTheListDoesNotNameIsAnError","Output":"=== RUN   TestALinkTheListDoesNotNameIsAnError\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533761094Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestALinkTheListDoesNotNameIsAnError","Output":"--- PASS: TestALinkTheListDoesNotNameIsAnError (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533762843Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestALinkTheListDoesNotNameIsAnError","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533764284Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestALinkUpdateCarriesTheNewProfile"}
+{"Time":"2026-12-18T17:28:06.533765471Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestALinkUpdateCarriesTheNewProfile","Output":"=== RUN   TestALinkUpdateCarriesTheNewProfile\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533767367Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestALinkUpdateCarriesTheNewProfile","Output":"--- PASS: TestALinkUpdateCarriesTheNewProfile (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533771424Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestALinkUpdateCarriesTheNewProfile","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.53377279Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestALinkUpdateWithoutALinkIsAnError"}
+{"Time":"2026-12-18T17:28:06.533773923Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestALinkUpdateWithoutALinkIsAnError","Output":"=== RUN   TestALinkUpdateWithoutALinkIsAnError\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533775606Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestALinkUpdateWithoutALinkIsAnError","Output":"--- PASS: TestALinkUpdateWithoutALinkIsAnError (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533777469Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestALinkUpdateWithoutALinkIsAnError","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533778727Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseChatOnRoomResponse"}
+{"Time":"2026-12-18T17:28:06.533780085Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseChatOnRoomResponse","Output":"=== RUN   TestParseChatOnRoomResponse\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533790187Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseChatOnRoomResponse","Output":"    roominfo_test.go:50: no capture for chatonroom_direct.hex\n"}
+{"Time":"2026-12-18T17:28:06.533797477Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseChatOnRoomResponse","Output":"--- SKIP: TestParseChatOnRoomResponse (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.53379913Z","Action":"skip","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseChatOnRoomResponse","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533800721Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseChatInfoResponse"}
+{"Time":"2026-12-18T17:28:06.53380186Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseChatInfoResponse","Output":"=== RUN   TestParseChatInfoResponse\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533814364Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseChatInfoResponse","Output":"    roominfo_test.go:66: no capture for chatinfo_direct.hex\n"}
+{"Time":"2026-12-18T17:28:06.533816939Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseChatInfoResponse","Output":"--- SKIP: TestParseChatInfoResponse (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533818785Z","Action":"skip","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseChatInfoResponse","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533820471Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseGetMemResponse"}
+{"Time":"2026-12-18T17:28:06.533821566Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseGetMemResponse","Output":"=== RUN   TestParseGetMemResponse\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533837325Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseGetMemResponse","Output":"    roominfo_test.go:90: no capture for getmem_direct.hex\n"}
+{"Time":"2026-12-18T17:28:06.53383941Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseGetMemResponse","Output":"--- SKIP: TestParseGetMemResponse (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533840755Z","Action":"skip","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseGetMemResponse","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533842817Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseChatLogs"}
+{"Time":"2026-12-18T17:28:06.533843889Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseChatLogs","Output":"=== RUN   TestParseChatLogs\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533845813Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseChatLogs","Output":"    roominfo_test.go:113: no capture for mchatlogs_direct.hex\n"}
+{"Time":"2026-12-18T17:28:06.533849318Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseChatLogs","Output":"--- SKIP: TestParseChatLogs (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533851034Z","Action":"skip","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseChatLogs","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533852723Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseEmptyChatLogsIsNotAnError"}
+{"Time":"2026-12-18T17:28:06.533853816Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseEmptyChatLogsIsNotAnError","Output":"=== RUN   TestParseEmptyChatLogsIsNotAnError\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533857411Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseEmptyChatLogsIsNotAnError","Output":"--- PASS: TestParseEmptyChatLogsIsNotAnError (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533861088Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseEmptyChatLogsIsNotAnError","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.53386722Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseWriteResponse"}
+{"Time":"2026-12-18T17:28:06.533868632Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseWriteResponse","Output":"=== RUN   TestParseWriteResponse\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533871168Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseWriteResponse","Output":"    roominfo_test.go:153: no capture for write_response.hex\n"}
+{"Time":"2026-12-18T17:28:06.533873291Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseWriteResponse","Output":"--- SKIP: TestParseWriteResponse (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533875611Z","Action":"skip","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseWriteResponse","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533881585Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestARefusedChatSaysWhichVerbAndWhichStatus"}
+{"Time":"2026-12-18T17:28:06.533882963Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestARefusedChatSaysWhichVerbAndWhichStatus","Output":"=== RUN   TestARefusedChatSaysWhichVerbAndWhichStatus\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533891959Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestARefusedChatSaysWhichVerbAndWhichStatus","Output":"--- PASS: TestARefusedChatSaysWhichVerbAndWhichStatus (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533894651Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestARefusedChatSaysWhichVerbAndWhichStatus","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.533896678Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAttachmentMetaFromRealMessages"}
+{"Time":"2026-12-18T17:28:06.533898399Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAttachmentMetaFromRealMessages","Output":"=== RUN   TestAttachmentMetaFromRealMessages\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533904303Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAttachmentMetaFromRealMessages","Output":"    roominfo_test.go:188: no capture for mchatlogs_memo.hex\n"}
+{"Time":"2026-12-18T17:28:06.533906527Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAttachmentMetaFromRealMessages","Output":"--- SKIP: TestAttachmentMetaFromRealMessages (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533908737Z","Action":"skip","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAttachmentMetaFromRealMessages","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.53391061Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAttachmentShapesFromBothClients"}
+{"Time":"2026-12-18T17:28:06.533912064Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAttachmentShapesFromBothClients","Output":"=== RUN   TestAttachmentShapesFromBothClients\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533923187Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAttachmentShapesFromBothClients","Output":"    roominfo_test.go:243: no capture for mchatlogs_memo_media.hex\n"}
+{"Time":"2026-12-18T17:28:06.533928949Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAttachmentShapesFromBothClients","Output":"--- SKIP: TestAttachmentShapesFromBothClients (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.533932724Z","Action":"skip","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAttachmentShapesFromBothClients","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.53393466Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestMessageTypesMatchTheClientTable"}
+{"Time":"2026-12-18T17:28:06.533935725Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestMessageTypesMatchTheClientTable","Output":"=== RUN   TestMessageTypesMatchTheClientTable\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.534016543Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestMessageTypesMatchTheClientTable","Output":"--- PASS: TestMessageTypesMatchTheClientTable (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.53401819Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestMessageTypesMatchTheClientTable","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.534020673Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestEmoteItemsResolveToTheItemCDN"}
+{"Time":"2026-12-18T17:28:06.534021906Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestEmoteItemsResolveToTheItemCDN","Output":"=== RUN   TestEmoteItemsResolveToTheItemCDN\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.534023466Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestEmoteItemsResolveToTheItemCDN","Output":"    roominfo_test.go:374: no capture for mchatlogs_memo_emotes.hex\n"}
+{"Time":"2026-12-18T17:28:06.534025118Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestEmoteItemsResolveToTheItemCDN","Output":"--- SKIP: TestEmoteItemsResolveToTheItemCDN (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.534026468Z","Action":"skip","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestEmoteItemsResolveToTheItemCDN","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.53402765Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestChatOnRoomPairsWatermarksWithMembers"}
+{"Time":"2026-12-18T17:28:06.534028746Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestChatOnRoomPairsWatermarksWithMembers","Output":"=== RUN   TestChatOnRoomPairsWatermarksWithMembers\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.534031219Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestChatOnRoomPairsWatermarksWithMembers","Output":"    roominfo_test.go:444: no capture for chatonroom_direct.hex\n"}
+{"Time":"2026-12-18T17:28:06.534032969Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestChatOnRoomPairsWatermarksWithMembers","Output":"--- SKIP: TestChatOnRoomPairsWatermarksWithMembers (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.534034277Z","Action":"skip","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestChatOnRoomPairsWatermarksWithMembers","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.534035413Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseDecUnreadFromACapturedPush"}
+{"Time":"2026-12-18T17:28:06.534036507Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseDecUnreadFromACapturedPush","Output":"=== RUN   TestParseDecUnreadFromACapturedPush\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.534043835Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseDecUnreadFromACapturedPush","Output":"    roominfo_test.go:468: no capture for decunread_push.hex\n"}
+{"Time":"2026-12-18T17:28:06.534045668Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseDecUnreadFromACapturedPush","Output":"--- SKIP: TestParseDecUnreadFromACapturedPush (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.534047014Z","Action":"skip","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestParseDecUnreadFromACapturedPush","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.534048248Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestDecUnreadNeedsAWatermark"}
+{"Time":"2026-12-18T17:28:06.534049304Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestDecUnreadNeedsAWatermark","Output":"=== RUN   TestDecUnreadNeedsAWatermark\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.534051346Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestDecUnreadNeedsAWatermark","Output":"--- PASS: TestDecUnreadNeedsAWatermark (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.534053887Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestDecUnreadNeedsAWatermark","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.53405531Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestGroupChatMetasGiveTitlePictureAndHost"}
+{"Time":"2026-12-18T17:28:06.53405642Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestGroupChatMetasGiveTitlePictureAndHost","Output":"=== RUN   TestGroupChatMetasGiveTitlePictureAndHost\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.534058647Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestGroupChatMetasGiveTitlePictureAndHost","Output":"--- PASS: TestGroupChatMetasGiveTitlePictureAndHost (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.534060001Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestGroupChatMetasGiveTitlePictureAndHost","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.534061208Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestGroupChatWithoutMetasNamesNothing"}
+{"Time":"2026-12-18T17:28:06.534062306Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestGroupChatWithoutMetasNamesNothing","Output":"=== RUN   TestGroupChatWithoutMetasNamesNothing\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.534063889Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestGroupChatWithoutMetasNamesNothing","Output":"--- PASS: TestGroupChatWithoutMetasNamesNothing (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.53406516Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestGroupChatWithoutMetasNamesNothing","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.534066362Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestMemberImagesAreReadInBothKeySpellings"}
+{"Time":"2026-12-18T17:28:06.53406743Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestMemberImagesAreReadInBothKeySpellings","Output":"=== RUN   TestMemberImagesAreReadInBothKeySpellings\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.534069028Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestMemberImagesAreReadInBothKeySpellings","Output":"--- PASS: TestMemberImagesAreReadInBothKeySpellings (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.534070292Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestMemberImagesAreReadInBothKeySpellings","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.534071478Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestPhotoCommitBody"}
+{"Time":"2026-12-18T17:28:06.534072653Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestPhotoCommitBody","Output":"=== RUN   TestPhotoCommitBody\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.534085638Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestPhotoCommitBody","Output":"--- PASS: TestPhotoCommitBody (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.534087349Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestPhotoCommitBody","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.534088608Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestVideoCommitBodyNamesOnlyTheObject"}
+{"Time":"2026-12-18T17:28:06.534089688Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestVideoCommitBodyNamesOnlyTheObject","Output":"=== RUN   TestVideoCommitBodyNamesOnlyTheObject\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.534110932Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestVideoCommitBodyNamesOnlyTheObject","Output":"--- PASS: TestVideoCommitBodyNamesOnlyTheObject (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.534116881Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestVideoCommitBodyNamesOnlyTheObject","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.534118784Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestFileCommitBodyCarriesChecksumAndName"}
+{"Time":"2026-12-18T17:28:06.534123484Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestFileCommitBodyCarriesChecksumAndName","Output":"=== RUN   TestFileCommitBodyCarriesChecksumAndName\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.534142545Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestFileCommitBodyCarriesChecksumAndName","Output":"--- PASS: TestFileCommitBodyCarriesChecksumAndName (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.534144513Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestFileCommitBodyCarriesChecksumAndName","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.534146293Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAnInnerStatusSaysWhatItAlwaysSaid"}
+{"Time":"2026-12-18T17:28:06.534147407Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAnInnerStatusSaysWhatItAlwaysSaid","Output":"=== RUN   TestAnInnerStatusSaysWhatItAlwaysSaid\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.534149524Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAnInnerStatusSaysWhatItAlwaysSaid","Output":"--- PASS: TestAnInnerStatusSaysWhatItAlwaysSaid (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.534151257Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Test":"TestAnInnerStatusSaysWhatItAlwaysSaid","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.534152883Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.534296849Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/loco","Output":"ok  \tgithub.com/libhwang50/kakaobridge/loco\t0.003s\n"}
+{"Time":"2026-12-18T17:28:06.534309351Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/loco","Elapsed":0.003}
+{"Time":"2026-12-18T17:28:06.53577552Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestDeviceAuthDecodesReplies","Output":"--- PASS: TestDeviceAuthDecodesReplies (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.535799626Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestDeviceAuthDecodesReplies","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.535808216Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestRequiredHeadersPresent"}
+{"Time":"2026-12-18T17:28:06.535811863Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestRequiredHeadersPresent","Output":"=== RUN   TestRequiredHeadersPresent\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.535969135Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAccountForm"}
+{"Time":"2026-12-18T17:28:06.536003182Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAccountForm","Output":"=== RUN   TestAccountForm\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.536014784Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAccountForm","Output":"--- PASS: TestAccountForm (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.536019531Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAccountForm","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.536027165Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestMemoChatIsNamedAfterTheAccount"}
+{"Time":"2026-12-18T17:28:06.5360304Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestMemoChatIsNamedAfterTheAccount","Output":"=== RUN   TestMemoChatIsNamedAfterTheAccount\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.536063169Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestMemoChatIsNamedAfterTheAccount","Output":"--- PASS: TestMemoChatIsNamedAfterTheAccount (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.536068587Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestMemoChatIsNamedAfterTheAccount","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.536072168Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestMemoChatPrefersTheAccountMember"}
+{"Time":"2026-12-18T17:28:06.536074811Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestMemoChatPrefersTheAccountMember","Output":"=== RUN   TestMemoChatPrefersTheAccountMember\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.536081271Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestMemoChatPrefersTheAccountMember","Output":"--- PASS: TestMemoChatPrefersTheAccountMember (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.536084642Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestMemoChatPrefersTheAccountMember","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.536088906Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestMemoChatWithoutProfileDataNamesNothing"}
+{"Time":"2026-12-18T17:28:06.536092411Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestMemoChatWithoutProfileDataNamesNothing","Output":"=== RUN   TestMemoChatWithoutProfileDataNamesNothing\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.536097112Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestMemoChatWithoutProfileDataNamesNothing","Output":"--- PASS: TestMemoChatWithoutProfileDataNamesNothing (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.536100604Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestMemoChatWithoutProfileDataNamesNothing","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.53610437Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestCurrentRoomAvatarReadsBothForms"}
+{"Time":"2026-12-18T17:28:06.536106967Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestCurrentRoomAvatarReadsBothForms","Output":"=== RUN   TestCurrentRoomAvatarReadsBothForms\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.536111178Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestCurrentRoomAvatarReadsBothForms","Output":"--- PASS: TestCurrentRoomAvatarReadsBothForms (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.536115676Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestCurrentRoomAvatarReadsBothForms","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.536119448Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestKakaoTalkLogoIsARealPNG"}
+{"Time":"2026-12-18T17:28:06.536122106Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestKakaoTalkLogoIsARealPNG","Output":"=== RUN   TestKakaoTalkLogoIsARealPNG\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.536129101Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/cmd/kakaobridge","Test":"TestDefaultBotProfileLeavesTheOperatorAlone"}
+{"Time":"2026-12-18T17:28:06.53614947Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/cmd/kakaobridge","Test":"TestDefaultBotProfileLeavesTheOperatorAlone","Output":"=== RUN   TestDefaultBotProfileLeavesTheOperatorAlone\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.536153838Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/cmd/kakaobridge","Test":"TestDefaultBotProfileLeavesTheOperatorAlone","Output":"--- PASS: TestDefaultBotProfileLeavesTheOperatorAlone (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.536157267Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/cmd/kakaobridge","Test":"TestDefaultBotProfileLeavesTheOperatorAlone","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.536164003Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/cmd/kakaobridge","Test":"TestDefaultBotProfileSetsTheParsedFormToo"}
+{"Time":"2026-12-18T17:28:06.536166976Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/cmd/kakaobridge","Test":"TestDefaultBotProfileSetsTheParsedFormToo","Output":"=== RUN   TestDefaultBotProfileSetsTheParsedFormToo\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.536170794Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/cmd/kakaobridge","Test":"TestDefaultBotProfileSetsTheParsedFormToo","Output":"--- PASS: TestDefaultBotProfileSetsTheParsedFormToo (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.536173991Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/cmd/kakaobridge","Test":"TestDefaultBotProfileSetsTheParsedFormToo","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.536176821Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/cmd/kakaobridge","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.536253112Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/cmd/kakaobridge","Output":"ok  \tgithub.com/libhwang50/kakaobridge/cmd/kakaobridge\t0.006s\n"}
+{"Time":"2026-12-18T17:28:06.536275111Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/cmd/kakaobridge","Elapsed":0.006}
+{"Time":"2026-12-18T17:28:06.5363985Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestRequiredHeadersPresent","Output":"--- PASS: TestRequiredHeadersPresent (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.536418074Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestRequiredHeadersPresent","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.536422777Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestUploadMediaChunks"}
+{"Time":"2026-12-18T17:28:06.536424863Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestUploadMediaChunks","Output":"=== RUN   TestUploadMediaChunks\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537064976Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestKakaoTalkLogoIsARealPNG","Output":"--- PASS: TestKakaoTalkLogoIsARealPNG (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537071535Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestKakaoTalkLogoIsARealPNG","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.537075762Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestLogoCacheIsReadThroughTheLock"}
+{"Time":"2026-12-18T17:28:06.537078359Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestLogoCacheIsReadThroughTheLock","Output":"=== RUN   TestLogoCacheIsReadThroughTheLock\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537086343Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestLogoCacheIsReadThroughTheLock","Output":"--- PASS: TestLogoCacheIsReadThroughTheLock (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537091947Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestLogoCacheIsReadThroughTheLock","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.537095015Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestCapabilitiesMatchWhatCanBeSent"}
+{"Time":"2026-12-18T17:28:06.537097497Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestCapabilitiesMatchWhatCanBeSent","Output":"=== RUN   TestCapabilitiesMatchWhatCanBeSent\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537110471Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestCapabilitiesMatchWhatCanBeSent","Output":"--- PASS: TestCapabilitiesMatchWhatCanBeSent (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537115273Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestCapabilitiesMatchWhatCanBeSent","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.53713805Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestUploadMediaChunks","Output":"--- PASS: TestUploadMediaChunks (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.53714234Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestUploadMediaChunks","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.53714673Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestPrepareMediaDecodesTheTicket"}
+{"Time":"2026-12-18T17:28:06.537149323Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestPrepareMediaDecodesTheTicket","Output":"=== RUN   TestPrepareMediaDecodesTheTicket\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537146596Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestNetworkSectionDecodes"}
+{"Time":"2026-12-18T17:28:06.537160671Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestNetworkSectionDecodes","Output":"=== RUN   TestNetworkSectionDecodes\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.53731447Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestNetworkSectionDecodes","Output":"--- PASS: TestNetworkSectionDecodes (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537324164Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestNetworkSectionDecodes","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.537332674Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestReactionsShowCharactersUnlessThePictureIsAskedFor"}
+{"Time":"2026-12-18T17:28:06.537335796Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestReactionsShowCharactersUnlessThePictureIsAskedFor","Output":"=== RUN   TestReactionsShowCharactersUnlessThePictureIsAskedFor\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537374309Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestReactionsShowCharactersUnlessThePictureIsAskedFor","Output":"--- PASS: TestReactionsShowCharactersUnlessThePictureIsAskedFor (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537378335Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestReactionsShowCharactersUnlessThePictureIsAskedFor","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.537385083Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestNetworkValuesSurviveConfigUpgrade"}
+{"Time":"2026-12-18T17:28:06.53738774Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestNetworkValuesSurviveConfigUpgrade","Output":"=== RUN   TestNetworkValuesSurviveConfigUpgrade\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537417397Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestPrepareMediaDecodesTheTicket","Output":"--- PASS: TestPrepareMediaDecodesTheTicket (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537426144Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestPrepareMediaDecodesTheTicket","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.537429618Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestMediaExt"}
+{"Time":"2026-12-18T17:28:06.537431074Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestMediaExt","Output":"=== RUN   TestMediaExt\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537447864Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestMediaExt","Output":"--- PASS: TestMediaExt (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537452102Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestMediaExt","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.537455235Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestUploadExtFor"}
+{"Time":"2026-12-18T17:28:06.537457853Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestUploadExtFor","Output":"=== RUN   TestUploadExtFor\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537682416Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestNetworkValuesSurviveConfigUpgrade","Output":"--- PASS: TestNetworkValuesSurviveConfigUpgrade (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.53768658Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestNetworkValuesSurviveConfigUpgrade","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.537691662Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestSecondConnectIsRefusedWhileOneIsLive"}
+{"Time":"2026-12-18T17:28:06.537694259Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestSecondConnectIsRefusedWhileOneIsLive","Output":"=== RUN   TestSecondConnectIsRefusedWhileOneIsLive\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537700629Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestSecondConnectIsRefusedWhileOneIsLive","Output":"--- PASS: TestSecondConnectIsRefusedWhileOneIsLive (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537704722Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestSecondConnectIsRefusedWhileOneIsLive","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.537710289Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestClaimIsReleasedAfterStoppingBeforeTheSessionOpened"}
+{"Time":"2026-12-18T17:28:06.537713278Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestClaimIsReleasedAfterStoppingBeforeTheSessionOpened","Output":"=== RUN   TestClaimIsReleasedAfterStoppingBeforeTheSessionOpened\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537718272Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestClaimIsReleasedAfterStoppingBeforeTheSessionOpened","Output":"--- PASS: TestClaimIsReleasedAfterStoppingBeforeTheSessionOpened (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537721382Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestClaimIsReleasedAfterStoppingBeforeTheSessionOpened","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.537733701Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAMediaIDNamesTheMessageRatherThanTheAddress"}
+{"Time":"2026-12-18T17:28:06.537736895Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAMediaIDNamesTheMessageRatherThanTheAddress","Output":"=== RUN   TestAMediaIDNamesTheMessageRatherThanTheAddress\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537741516Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAMediaIDNamesTheMessageRatherThanTheAddress","Output":"--- PASS: TestAMediaIDNamesTheMessageRatherThanTheAddress (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.53774573Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAMediaIDNamesTheMessageRatherThanTheAddress","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.537748587Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAMediaIDThatIsNotOursIsRefused"}
+{"Time":"2026-12-18T17:28:06.537750947Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAMediaIDThatIsNotOursIsRefused","Output":"=== RUN   TestAMediaIDThatIsNotOursIsRefused\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537774928Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAMediaIDThatIsNotOursIsRefused","Output":"--- PASS: TestAMediaIDThatIsNotOursIsRefused (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537787776Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAMediaIDThatIsNotOursIsRefused","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.537791735Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestSignedMediaIsAddressedAtKakaoAndItemsAreNot"}
+{"Time":"2026-12-18T17:28:06.537798542Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestSignedMediaIsAddressedAtKakaoAndItemsAreNot","Output":"=== RUN   TestSignedMediaIsAddressedAtKakaoAndItemsAreNot\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537803766Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestSignedMediaIsAddressedAtKakaoAndItemsAreNot","Output":"--- PASS: TestSignedMediaIsAddressedAtKakaoAndItemsAreNot (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537806768Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestSignedMediaIsAddressedAtKakaoAndItemsAreNot","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.537809574Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestTheCachableLifetimeIsKakaosShorterWindow"}
+{"Time":"2026-12-18T17:28:06.537811997Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestTheCachableLifetimeIsKakaosShorterWindow","Output":"=== RUN   TestTheCachableLifetimeIsKakaosShorterWindow\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537816598Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestTheCachableLifetimeIsKakaosShorterWindow","Output":"--- PASS: TestTheCachableLifetimeIsKakaosShorterWindow (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.537819573Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestTheCachableLifetimeIsKakaosShorterWindow","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.537823012Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestFormattedMatrixTextBecomesKakaoRanges"}
+{"Time":"2026-12-18T17:28:06.537825334Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestFormattedMatrixTextBecomesKakaoRanges","Output":"=== RUN   TestFormattedMatrixTextBecomesKakaoRanges\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538076359Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestFormattedMatrixTextBecomesKakaoRanges","Output":"--- PASS: TestFormattedMatrixTextBecomesKakaoRanges (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538083244Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestFormattedMatrixTextBecomesKakaoRanges","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538087502Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestTheFieldCarriesWhatTheClientSends"}
+{"Time":"2026-12-18T17:28:06.538090221Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestTheFieldCarriesWhatTheClientSends","Output":"=== RUN   TestTheFieldCarriesWhatTheClientSends\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538113509Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestTheFieldCarriesWhatTheClientSends","Output":"--- PASS: TestTheFieldCarriesWhatTheClientSends (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538117204Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestTheFieldCarriesWhatTheClientSends","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538120799Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAKoreanRangeCountsCharactersNotBytes"}
+{"Time":"2026-12-18T17:28:06.538123361Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAKoreanRangeCountsCharactersNotBytes","Output":"=== RUN   TestAKoreanRangeCountsCharactersNotBytes\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538147918Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAKoreanRangeCountsCharactersNotBytes","Output":"--- PASS: TestAKoreanRangeCountsCharactersNotBytes (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538151604Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAKoreanRangeCountsCharactersNotBytes","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538159114Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAnEmojiCountsAsTwoUnitsOnTheWayOut"}
+{"Time":"2026-12-18T17:28:06.538161926Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAnEmojiCountsAsTwoUnitsOnTheWayOut","Output":"=== RUN   TestAnEmojiCountsAsTwoUnitsOnTheWayOut\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538169149Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAnEmojiCountsAsTwoUnitsOnTheWayOut","Output":"--- PASS: TestAnEmojiCountsAsTwoUnitsOnTheWayOut (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538173425Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAnEmojiCountsAsTwoUnitsOnTheWayOut","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538176155Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAMarkTheClientSplitIsOneRange"}
+{"Time":"2026-12-18T17:28:06.538178489Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAMarkTheClientSplitIsOneRange","Output":"=== RUN   TestAMarkTheClientSplitIsOneRange\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538195107Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAMarkTheClientSplitIsOneRange","Output":"--- PASS: TestAMarkTheClientSplitIsOneRange (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538198855Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAMarkTheClientSplitIsOneRange","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538202558Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestNestedMarksKeepBoth"}
+{"Time":"2026-12-18T17:28:06.538204929Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestNestedMarksKeepBoth","Output":"=== RUN   TestNestedMarksKeepBoth\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.5382308Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestNestedMarksKeepBoth","Output":"--- PASS: TestNestedMarksKeepBoth (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538234454Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestNestedMarksKeepBoth","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538238201Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestASpanMarkedWithTheClassIsStillASpoiler"}
+{"Time":"2026-12-18T17:28:06.538241916Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestASpanMarkedWithTheClassIsStillASpoiler","Output":"=== RUN   TestASpanMarkedWithTheClassIsStillASpoiler\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538267902Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestASpanMarkedWithTheClassIsStillASpoiler","Output":"--- PASS: TestASpanMarkedWithTheClassIsStillASpoiler (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538271746Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestASpanMarkedWithTheClassIsStillASpoiler","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538275297Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestALinkKeepsItsWordsAndNamesItsAddress"}
+{"Time":"2026-12-18T17:28:06.538277702Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestALinkKeepsItsWordsAndNamesItsAddress","Output":"=== RUN   TestALinkKeepsItsWordsAndNamesItsAddress\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538301441Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestALinkKeepsItsWordsAndNamesItsAddress","Output":"--- PASS: TestALinkKeepsItsWordsAndNamesItsAddress (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538305123Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestALinkKeepsItsWordsAndNamesItsAddress","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.53831072Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestBlocksBecomeLineBreaksAndUndecoratedMarkupKeepsItsWords"}
+{"Time":"2026-12-18T17:28:06.538316972Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestBlocksBecomeLineBreaksAndUndecoratedMarkupKeepsItsWords","Output":"=== RUN   TestBlocksBecomeLineBreaksAndUndecoratedMarkupKeepsItsWords\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.53837533Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestBlocksBecomeLineBreaksAndUndecoratedMarkupKeepsItsWords","Output":"--- PASS: TestBlocksBecomeLineBreaksAndUndecoratedMarkupKeepsItsWords (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538379455Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestBlocksBecomeLineBreaksAndUndecoratedMarkupKeepsItsWords","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.53838312Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestPlainTextIsSentAsItCame"}
+{"Time":"2026-12-18T17:28:06.538385629Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestPlainTextIsSentAsItCame","Output":"=== RUN   TestPlainTextIsSentAsItCame\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538402252Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestPlainTextIsSentAsItCame","Output":"--- PASS: TestPlainTextIsSentAsItCame (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538405819Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestPlainTextIsSentAsItCame","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538409356Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestStyledTextBecomesMatrixHTML"}
+{"Time":"2026-12-18T17:28:06.53841183Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestStyledTextBecomesMatrixHTML","Output":"=== RUN   TestStyledTextBecomesMatrixHTML\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538423613Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestStyledTextBecomesMatrixHTML","Output":"--- PASS: TestStyledTextBecomesMatrixHTML (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538427322Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestStyledTextBecomesMatrixHTML","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538430812Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestOverlappingStylesNest"}
+{"Time":"2026-12-18T17:28:06.538433226Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestOverlappingStylesNest","Output":"=== RUN   TestOverlappingStylesNest\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538437336Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestOverlappingStylesNest","Output":"--- PASS: TestOverlappingStylesNest (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538441277Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestOverlappingStylesNest","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538444724Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestASpoilerAroundBoldKeepsBoth"}
+{"Time":"2026-12-18T17:28:06.538447129Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestASpoilerAroundBoldKeepsBoth","Output":"=== RUN   TestASpoilerAroundBoldKeepsBoth\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538451185Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestASpoilerAroundBoldKeepsBoth","Output":"--- PASS: TestASpoilerAroundBoldKeepsBoth (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538454769Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestASpoilerAroundBoldKeepsBoth","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.53846591Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestARangeThatDoesNotFitIsDropped"}
+{"Time":"2026-12-18T17:28:06.538472148Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestARangeThatDoesNotFitIsDropped","Output":"=== RUN   TestARangeThatDoesNotFitIsDropped\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.53847689Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestARangeThatDoesNotFitIsDropped","Output":"--- PASS: TestARangeThatDoesNotFitIsDropped (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538480029Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestARangeThatDoesNotFitIsDropped","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538483504Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestTextThatLooksLikeHTMLStaysText"}
+{"Time":"2026-12-18T17:28:06.538486046Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestTextThatLooksLikeHTMLStaysText","Output":"=== RUN   TestTextThatLooksLikeHTMLStaysText\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538490162Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestTextThatLooksLikeHTMLStaysText","Output":"--- PASS: TestTextThatLooksLikeHTMLStaysText (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538493833Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestTextThatLooksLikeHTMLStaysText","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.53849734Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAnEmojiCountsAsTwoUnits"}
+{"Time":"2026-12-18T17:28:06.538499911Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAnEmojiCountsAsTwoUnits","Output":"=== RUN   TestAnEmojiCountsAsTwoUnits\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538503908Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAnEmojiCountsAsTwoUnits","Output":"--- PASS: TestAnEmojiCountsAsTwoUnits (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538507843Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAnEmojiCountsAsTwoUnits","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538510507Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestASpanAcrossALineBreakSurvives"}
+{"Time":"2026-12-18T17:28:06.538512881Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestASpanAcrossALineBreakSurvives","Output":"=== RUN   TestASpanAcrossALineBreakSurvives\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538516946Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestASpanAcrossALineBreakSurvives","Output":"--- PASS: TestASpanAcrossALineBreakSurvives (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538520739Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestASpanAcrossALineBreakSurvives","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538524073Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestNoStylesMeansNoHTML"}
+{"Time":"2026-12-18T17:28:06.538526508Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestNoStylesMeansNoHTML","Output":"=== RUN   TestNoStylesMeansNoHTML\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538531508Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestNoStylesMeansNoHTML","Output":"--- PASS: TestNoStylesMeansNoHTML (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538535374Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestNoStylesMeansNoHTML","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538538045Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestASpoilerIsHiddenInThePlainTextToo"}
+{"Time":"2026-12-18T17:28:06.538540426Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestASpoilerIsHiddenInThePlainTextToo","Output":"=== RUN   TestASpoilerIsHiddenInThePlainTextToo\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538549506Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestUploadExtFor","Output":"--- PASS: TestUploadExtFor (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538553012Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestUploadExtFor","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538555792Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestDescribePrepareErrorQuotesTheReason"}
+{"Time":"2026-12-18T17:28:06.538558131Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestDescribePrepareErrorQuotesTheReason","Output":"=== RUN   TestDescribePrepareErrorQuotesTheReason\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538563244Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestDescribePrepareErrorQuotesTheReason","Output":"--- PASS: TestDescribePrepareErrorQuotesTheReason (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538566279Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestDescribePrepareErrorQuotesTheReason","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538568959Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestReactionsOfAMessagesAreCountedAndOursAreMarked"}
+{"Time":"2026-12-18T17:28:06.538571341Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestReactionsOfAMessagesAreCountedAndOursAreMarked","Output":"=== RUN   TestReactionsOfAMessagesAreCountedAndOursAreMarked\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538577105Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestASpoilerIsHiddenInThePlainTextToo","Output":"--- PASS: TestASpoilerIsHiddenInThePlainTextToo (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538580201Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestASpoilerIsHiddenInThePlainTextToo","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538582979Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestGroupNameAndPictureComeFromTheChatMetas"}
+{"Time":"2026-12-18T17:28:06.538585399Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestGroupNameAndPictureComeFromTheChatMetas","Output":"=== RUN   TestGroupNameAndPictureComeFromTheChatMetas\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538621693Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestGroupNameAndPictureComeFromTheChatMetas","Output":"--- PASS: TestGroupNameAndPictureComeFromTheChatMetas (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538625595Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestGroupNameAndPictureComeFromTheChatMetas","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538631988Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestUnnamedGroupIsTitledByItsMembers"}
+{"Time":"2026-12-18T17:28:06.538634711Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestUnnamedGroupIsTitledByItsMembers","Output":"=== RUN   TestUnnamedGroupIsTitledByItsMembers\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538648491Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestUnnamedGroupIsTitledByItsMembers","Output":"--- PASS: TestUnnamedGroupIsTitledByItsMembers (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538652319Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestUnnamedGroupIsTitledByItsMembers","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538656815Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestGroupWithNothingToSayAboutItselfNamesNothing"}
+{"Time":"2026-12-18T17:28:06.53865966Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestGroupWithNothingToSayAboutItselfNamesNothing","Output":"=== RUN   TestGroupWithNothingToSayAboutItselfNamesNothing\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538667379Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestGroupWithNothingToSayAboutItselfNamesNothing","Output":"--- PASS: TestGroupWithNothingToSayAboutItselfNamesNothing (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538670947Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestGroupWithNothingToSayAboutItselfNamesNothing","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538674515Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestTeamIntroBecomesTheRoomTopic"}
+{"Time":"2026-12-18T17:28:06.538676864Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestTeamIntroBecomesTheRoomTopic","Output":"=== RUN   TestTeamIntroBecomesTheRoomTopic\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538682184Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestTeamIntroBecomesTheRoomTopic","Output":"--- PASS: TestTeamIntroBecomesTheRoomTopic (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538685643Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestTeamIntroBecomesTheRoomTopic","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.53869346Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAnOpenChatRoomTakesItsProfileFromItsLink"}
+{"Time":"2026-12-18T17:28:06.538696518Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAnOpenChatRoomTakesItsProfileFromItsLink","Output":"=== RUN   TestAnOpenChatRoomTakesItsProfileFromItsLink\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538700695Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAnOpenChatRoomTakesItsProfileFromItsLink","Output":"--- PASS: TestAnOpenChatRoomTakesItsProfileFromItsLink (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538704343Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAnOpenChatRoomTakesItsProfileFromItsLink","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538708313Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestOnlyALiveRoomNoticeIsNews"}
+{"Time":"2026-12-18T17:28:06.538711026Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestOnlyALiveRoomNoticeIsNews","Output":"=== RUN   TestOnlyALiveRoomNoticeIsNews\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538715137Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestOnlyALiveRoomNoticeIsNews","Output":"--- PASS: TestOnlyALiveRoomNoticeIsNews (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538718206Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestOnlyALiveRoomNoticeIsNews","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.53872165Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestCredentialInputDecision"}
+{"Time":"2026-12-18T17:28:06.538724864Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestCredentialInputDecision","Output":"=== RUN   TestCredentialInputDecision\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538729299Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestCredentialInputDecision","Output":"--- PASS: TestCredentialInputDecision (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538732436Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestCredentialInputDecision","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538735793Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAccountInputIsCanonicalized"}
+{"Time":"2026-12-18T17:28:06.53873807Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAccountInputIsCanonicalized","Output":"=== RUN   TestAccountInputIsCanonicalized\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538750466Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAccountInputIsCanonicalized","Output":"--- PASS: TestAccountInputIsCanonicalized (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538756766Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAccountInputIsCanonicalized","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538760657Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestLoginMetaPasswordWins"}
+{"Time":"2026-12-18T17:28:06.538763078Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestLoginMetaPasswordWins","Output":"=== RUN   TestLoginMetaPasswordWins\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538767184Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestLoginMetaPasswordWins","Output":"--- PASS: TestLoginMetaPasswordWins (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538770911Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestLoginMetaPasswordWins","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538773619Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestLocoAuthIsACompleteHandshake"}
+{"Time":"2026-12-18T17:28:06.538776011Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestLocoAuthIsACompleteHandshake","Output":"=== RUN   TestLocoAuthIsACompleteHandshake\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538801427Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestLocoAuthIsACompleteHandshake","Output":"--- PASS: TestLocoAuthIsACompleteHandshake (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538805015Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestLocoAuthIsACompleteHandshake","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538808735Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestDescriptionUsesAltTextNotThePlaceholder"}
+{"Time":"2026-12-18T17:28:06.538811214Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestDescriptionUsesAltTextNotThePlaceholder","Output":"=== RUN   TestDescriptionUsesAltTextNotThePlaceholder\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538815352Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestDescriptionUsesAltTextNotThePlaceholder","Output":"--- PASS: TestDescriptionUsesAltTextNotThePlaceholder (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538819315Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestDescriptionUsesAltTextNotThePlaceholder","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538821976Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestCarryAsMediaIgnoresClientPlaceholders"}
+{"Time":"2026-12-18T17:28:06.538824332Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestCarryAsMediaIgnoresClientPlaceholders","Output":"=== RUN   TestCarryAsMediaIgnoresClientPlaceholders\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.53882833Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestCarryAsMediaIgnoresClientPlaceholders","Output":"--- PASS: TestCarryAsMediaIgnoresClientPlaceholders (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538831972Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestCarryAsMediaIgnoresClientPlaceholders","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.5388348Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestMsgTypeMapping"}
+{"Time":"2026-12-18T17:28:06.538837076Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestMsgTypeMapping","Output":"=== RUN   TestMsgTypeMapping\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538841065Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestMsgTypeMapping","Output":"--- PASS: TestMsgTypeMapping (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538846938Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestMsgTypeMapping","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538849992Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestMediaFallbackSaysWhatWasLost"}
+{"Time":"2026-12-18T17:28:06.538852486Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestMediaFallbackSaysWhatWasLost","Output":"=== RUN   TestMediaFallbackSaysWhatWasLost\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.53885948Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestMediaFallbackSaysWhatWasLost","Output":"--- PASS: TestMediaFallbackSaysWhatWasLost (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538863325Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestMediaFallbackSaysWhatWasLost","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538877275Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestEmotesBecomeStickers"}
+{"Time":"2026-12-18T17:28:06.538880334Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestEmotesBecomeStickers","Output":"=== RUN   TestEmotesBecomeStickers\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538884717Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestEmotesBecomeStickers","Output":"--- PASS: TestEmotesBecomeStickers (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538887702Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestEmotesBecomeStickers","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538891011Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestChannelMessagesCarryTextPlusAFooter"}
+{"Time":"2026-12-18T17:28:06.538893419Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestChannelMessagesCarryTextPlusAFooter","Output":"=== RUN   TestChannelMessagesCarryTextPlusAFooter\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538900316Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestChannelMessagesCarryTextPlusAFooter","Output":"--- PASS: TestChannelMessagesCarryTextPlusAFooter (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538904318Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestChannelMessagesCarryTextPlusAFooter","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538907997Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestStickerItemKeyIsKept"}
+{"Time":"2026-12-18T17:28:06.538910479Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestStickerItemKeyIsKept","Output":"=== RUN   TestStickerItemKeyIsKept\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538914803Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestStickerItemKeyIsKept","Output":"--- PASS: TestStickerItemKeyIsKept (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538918524Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestStickerItemKeyIsKept","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538921488Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestKakaoAnimatedStickerBytesAreNotAnImage"}
+{"Time":"2026-12-18T17:28:06.538923914Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestKakaoAnimatedStickerBytesAreNotAnImage","Output":"=== RUN   TestKakaoAnimatedStickerBytesAreNotAnImage\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538928084Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestKakaoAnimatedStickerBytesAreNotAnImage","Output":"--- PASS: TestKakaoAnimatedStickerBytesAreNotAnImage (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538931752Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestKakaoAnimatedStickerBytesAreNotAnImage","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538937714Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestStillPreviewIsLabelled"}
+{"Time":"2026-12-18T17:28:06.538940426Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestStillPreviewIsLabelled","Output":"=== RUN   TestStillPreviewIsLabelled\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538944696Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestStillPreviewIsLabelled","Output":"--- PASS: TestStillPreviewIsLabelled (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538949659Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestStillPreviewIsLabelled","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.53895253Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestEmoteItemsBridgeAsStickerEvents"}
+{"Time":"2026-12-18T17:28:06.538955014Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestEmoteItemsBridgeAsStickerEvents","Output":"=== RUN   TestEmoteItemsBridgeAsStickerEvents\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538959149Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestEmoteItemsBridgeAsStickerEvents","Output":"--- PASS: TestEmoteItemsBridgeAsStickerEvents (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.538962212Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestEmoteItemsBridgeAsStickerEvents","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.538967137Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestStickerDimensionsComeFromTheAsset"}
+{"Time":"2026-12-18T17:28:06.538969649Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestStickerDimensionsComeFromTheAsset","Output":"=== RUN   TestStickerDimensionsComeFromTheAsset\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539018395Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestStickerDimensionsComeFromTheAsset","Output":"    media_test.go:245: the captured sticker asset is traffic from a personal account and is not published\n"}
+{"Time":"2026-12-18T17:28:06.539024164Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestStickerDimensionsComeFromTheAsset","Output":"--- SKIP: TestStickerDimensionsComeFromTheAsset (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539027257Z","Action":"skip","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestStickerDimensionsComeFromTheAsset","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.539030748Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestASpokenRoomIsRememberedForAPerson"}
+{"Time":"2026-12-18T17:28:06.539033221Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestASpokenRoomIsRememberedForAPerson","Output":"=== RUN   TestASpokenRoomIsRememberedForAPerson\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539037273Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestASpokenRoomIsRememberedForAPerson","Output":"--- PASS: TestASpokenRoomIsRememberedForAPerson (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539042654Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestASpokenRoomIsRememberedForAPerson","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.539046209Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAMemberListKakaoTruncatedIsNotClaimedComplete"}
+{"Time":"2026-12-18T17:28:06.539048617Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAMemberListKakaoTruncatedIsNotClaimedComplete","Output":"=== RUN   TestAMemberListKakaoTruncatedIsNotClaimedComplete\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539052976Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAMemberListKakaoTruncatedIsNotClaimedComplete","Output":"--- PASS: TestAMemberListKakaoTruncatedIsNotClaimedComplete (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539068202Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAMemberListKakaoTruncatedIsNotClaimedComplete","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.539071888Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAPublicRoomNamesOnlyTheAccountAsItsMembers"}
+{"Time":"2026-12-18T17:28:06.53907432Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAPublicRoomNamesOnlyTheAccountAsItsMembers","Output":"=== RUN   TestAPublicRoomNamesOnlyTheAccountAsItsMembers\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539078084Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAPublicRoomNamesOnlyTheAccountAsItsMembers","Output":"--- PASS: TestAPublicRoomNamesOnlyTheAccountAsItsMembers (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.53908182Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAPublicRoomNamesOnlyTheAccountAsItsMembers","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.539084746Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestPortalKeysByChatType"}
+{"Time":"2026-12-18T17:28:06.539087065Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestPortalKeysByChatType","Output":"=== RUN   TestPortalKeysByChatType\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539090292Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestPortalKeysByChatType","Output":"--- PASS: TestPortalKeysByChatType (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539093812Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestPortalKeysByChatType","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.53909653Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestTextMessageConversion"}
+{"Time":"2026-12-18T17:28:06.539098858Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestTextMessageConversion","Output":"=== RUN   TestTextMessageConversion\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539103912Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestTextMessageConversion","Output":"--- PASS: TestTextMessageConversion (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539106942Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestTextMessageConversion","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.539110421Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestUnbridgedMediaTypeSaysSo"}
+{"Time":"2026-12-18T17:28:06.539112758Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestUnbridgedMediaTypeSaysSo","Output":"=== RUN   TestUnbridgedMediaTypeSaysSo\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539134612Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestUnbridgedMediaTypeSaysSo","Output":"--- PASS: TestUnbridgedMediaTypeSaysSo (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539139129Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestUnbridgedMediaTypeSaysSo","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.539142721Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestChatIDOfRejectsNonNumericKeys"}
+{"Time":"2026-12-18T17:28:06.539145126Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestChatIDOfRejectsNonNumericKeys","Output":"=== RUN   TestChatIDOfRejectsNonNumericKeys\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539159702Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestChatIDOfRejectsNonNumericKeys","Output":"--- PASS: TestChatIDOfRejectsNonNumericKeys (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539163353Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestChatIDOfRejectsNonNumericKeys","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.539169822Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestReadMarkerLandsOnTheNearestBridgedMessage"}
+{"Time":"2026-12-18T17:28:06.53917251Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestReadMarkerLandsOnTheNearestBridgedMessage","Output":"=== RUN   TestReadMarkerLandsOnTheNearestBridgedMessage\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539176394Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestReadMarkerLandsOnTheNearestBridgedMessage","Output":"--- PASS: TestReadMarkerLandsOnTheNearestBridgedMessage (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539180156Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestReadMarkerLandsOnTheNearestBridgedMessage","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.539183017Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestBridgedIndexStaysSortedAndUnique"}
+{"Time":"2026-12-18T17:28:06.539185334Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestBridgedIndexStaysSortedAndUnique","Output":"=== RUN   TestBridgedIndexStaysSortedAndUnique\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539189436Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestBridgedIndexStaysSortedAndUnique","Output":"--- PASS: TestBridgedIndexStaysSortedAndUnique (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539193105Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestBridgedIndexStaysSortedAndUnique","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.539195887Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAPushForAChatTheListNeverNamedResolvesItsType"}
+{"Time":"2026-12-18T17:28:06.539198309Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAPushForAChatTheListNeverNamedResolvesItsType","Output":"=== RUN   TestAPushForAChatTheListNeverNamedResolvesItsType\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539204781Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestReactionsOfAMessagesAreCountedAndOursAreMarked","Output":"--- PASS: TestReactionsOfAMessagesAreCountedAndOursAreMarked (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539208181Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestReactionsOfAMessagesAreCountedAndOursAreMarked","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.539210941Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestWhoReactedNamesThePeople"}
+{"Time":"2026-12-18T17:28:06.539214319Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestWhoReactedNamesThePeople","Output":"=== RUN   TestWhoReactedNamesThePeople\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539219998Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAPushForAChatTheListNeverNamedResolvesItsType","Output":"--- PASS: TestAPushForAChatTheListNeverNamedResolvesItsType (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539223327Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAPushForAChatTheListNeverNamedResolvesItsType","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.539226156Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAStyledKakaoMessageCarriesBothShapes"}
+{"Time":"2026-12-18T17:28:06.539228795Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAStyledKakaoMessageCarriesBothShapes","Output":"=== RUN   TestAStyledKakaoMessageCarriesBothShapes\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539324806Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAStyledKakaoMessageCarriesBothShapes","Output":"--- PASS: TestAStyledKakaoMessageCarriesBothShapes (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539334212Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAStyledKakaoMessageCarriesBothShapes","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.539338309Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAReactionIsShownByNameWhenItsFaceIsUnknown"}
+{"Time":"2026-12-18T17:28:06.539340894Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAReactionIsShownByNameWhenItsFaceIsUnknown","Output":"=== RUN   TestAReactionIsShownByNameWhenItsFaceIsUnknown\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539345544Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAReactionIsShownByNameWhenItsFaceIsUnknown","Output":"--- PASS: TestAReactionIsShownByNameWhenItsFaceIsUnknown (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539348568Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAReactionIsShownByNameWhenItsFaceIsUnknown","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.539352163Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestABridgedReactionSaysWhichKakaoItemItIs"}
+{"Time":"2026-12-18T17:28:06.539354707Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestABridgedReactionSaysWhichKakaoItemItIs","Output":"=== RUN   TestABridgedReactionSaysWhichKakaoItemItIs\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539369048Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestABridgedReactionSaysWhichKakaoItemItIs","Output":"--- PASS: TestABridgedReactionSaysWhichKakaoItemItIs (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539372718Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestABridgedReactionSaysWhichKakaoItemItIs","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.539376243Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAReactionStateIsAppliedOnceAndItsRemovalIsSeen"}
+{"Time":"2026-12-18T17:28:06.53937865Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAReactionStateIsAppliedOnceAndItsRemovalIsSeen","Output":"=== RUN   TestAReactionStateIsAppliedOnceAndItsRemovalIsSeen\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539389228Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAReactionStateIsAppliedOnceAndItsRemovalIsSeen","Output":"--- PASS: TestAReactionStateIsAppliedOnceAndItsRemovalIsSeen (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539392513Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAReactionStateIsAppliedOnceAndItsRemovalIsSeen","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.539396172Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAReactionIsOnlyBridgedForAMessageThatIsInMatrix"}
+{"Time":"2026-12-18T17:28:06.53939878Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAReactionIsOnlyBridgedForAMessageThatIsInMatrix","Output":"=== RUN   TestAReactionIsOnlyBridgedForAMessageThatIsInMatrix\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539411115Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAReactionIsOnlyBridgedForAMessageThatIsInMatrix","Output":"--- PASS: TestAReactionIsOnlyBridgedForAMessageThatIsInMatrix (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539414838Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAReactionIsOnlyBridgedForAMessageThatIsInMatrix","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.539418577Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestARefusedSessionTokenIsRecognisedAsOne"}
+{"Time":"2026-12-18T17:28:06.539421004Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestARefusedSessionTokenIsRecognisedAsOne","Output":"=== RUN   TestARefusedSessionTokenIsRecognisedAsOne\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539437531Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestARefusedSessionTokenIsRecognisedAsOne","Output":"--- PASS: TestARefusedSessionTokenIsRecognisedAsOne (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539442639Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestARefusedSessionTokenIsRecognisedAsOne","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.539446408Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestADeviceKakaoRefusesIsNotRetried"}
+{"Time":"2026-12-18T17:28:06.539448838Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestADeviceKakaoRefusesIsNotRetried","Output":"=== RUN   TestADeviceKakaoRefusesIsNotRetried\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539452195Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestADeviceKakaoRefusesIsNotRetried","Output":"--- PASS: TestADeviceKakaoRefusesIsNotRetried (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539455757Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestADeviceKakaoRefusesIsNotRetried","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.539459226Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestADeadSocketIsAskedAgainAndARefusalIsNot"}
+{"Time":"2026-12-18T17:28:06.539461894Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestADeadSocketIsAskedAgainAndARefusalIsNot","Output":"=== RUN   TestADeadSocketIsAskedAgainAndARefusalIsNot\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539466231Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestADeadSocketIsAskedAgainAndARefusalIsNot","Output":"--- PASS: TestADeadSocketIsAskedAgainAndARefusalIsNot (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539469956Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestADeadSocketIsAskedAgainAndARefusalIsNot","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.539473745Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestKakaoTextOf"}
+{"Time":"2026-12-18T17:28:06.539476184Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestKakaoTextOf","Output":"=== RUN   TestKakaoTextOf\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539493099Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestKakaoTextOf","Output":"--- PASS: TestKakaoTextOf (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539496618Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestKakaoTextOf","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.539500203Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAChatThisAccountIsNoLongerInIsRecognisedAsOne"}
+{"Time":"2026-12-18T17:28:06.53950277Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAChatThisAccountIsNoLongerInIsRecognisedAsOne","Output":"=== RUN   TestAChatThisAccountIsNoLongerInIsRecognisedAsOne\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539515536Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAChatThisAccountIsNoLongerInIsRecognisedAsOne","Output":"--- PASS: TestAChatThisAccountIsNoLongerInIsRecognisedAsOne (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539519129Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAChatThisAccountIsNoLongerInIsRecognisedAsOne","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.539522889Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestOnlyRoomsTheListDidNotNameAreAskedAbout"}
+{"Time":"2026-12-18T17:28:06.539525386Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestOnlyRoomsTheListDidNotNameAreAskedAbout","Output":"=== RUN   TestOnlyRoomsTheListDidNotNameAreAskedAbout\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539529565Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestOnlyRoomsTheListDidNotNameAreAskedAbout","Output":"--- PASS: TestOnlyRoomsTheListDidNotNameAreAskedAbout (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539535299Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestOnlyRoomsTheListDidNotNameAreAskedAbout","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.539538944Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAnEmptyListAsksAboutNothing"}
+{"Time":"2026-12-18T17:28:06.539541343Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAnEmptyListAsksAboutNothing","Output":"=== RUN   TestAnEmptyListAsksAboutNothing\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539545497Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAnEmptyListAsksAboutNothing","Output":"--- PASS: TestAnEmptyListAsksAboutNothing (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539548317Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Test":"TestAnEmptyListAsksAboutNothing","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.53955162Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.539701443Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kknet","Output":"ok  \tgithub.com/libhwang50/kakaobridge/kknet\t0.009s\n"}
+{"Time":"2026-12-18T17:28:06.539715379Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kknet","Elapsed":0.009}
+{"Time":"2026-12-18T17:28:06.540495301Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestWhoReactedNamesThePeople","Output":"--- PASS: TestWhoReactedNamesThePeople (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.540518689Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestWhoReactedNamesThePeople","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.540524376Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestAGatewayRefusalIsAnError"}
+{"Time":"2026-12-18T17:28:06.540527633Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestAGatewayRefusalIsAnError","Output":"=== RUN   TestAGatewayRefusalIsAnError\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.540795503Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestAGatewayRefusalIsAnError","Output":"--- PASS: TestAGatewayRefusalIsAnError (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.540810209Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestAGatewayRefusalIsAnError","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.540816673Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestTeamChatProfileIsReadByPost"}
+{"Time":"2026-12-18T17:28:06.540819875Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestTeamChatProfileIsReadByPost","Output":"=== RUN   TestTeamChatProfileIsReadByPost\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.541190009Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestTeamChatProfileIsReadByPost","Output":"--- PASS: TestTeamChatProfileIsReadByPost (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.541194642Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestTeamChatProfileIsReadByPost","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.541198092Z","Action":"run","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestTeamChatKnowsAChatWithoutATeam"}
+{"Time":"2026-12-18T17:28:06.541200821Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestTeamChatKnowsAChatWithoutATeam","Output":"=== RUN   TestTeamChatKnowsAChatWithoutATeam\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.541434814Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestTeamChatKnowsAChatWithoutATeam","Output":"--- PASS: TestTeamChatKnowsAChatWithoutATeam (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.541451947Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kakao","Test":"TestTeamChatKnowsAChatWithoutATeam","Elapsed":0}
+{"Time":"2026-12-18T17:28:06.541456899Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-12-18T17:28:06.541576752Z","Action":"output","Package":"github.com/libhwang50/kakaobridge/kakao","Output":"ok  \tgithub.com/libhwang50/kakaobridge/kakao\t0.011s\n"}
+{"Time":"2026-12-18T17:28:06.541586233Z","Action":"pass","Package":"github.com/libhwang50/kakaobridge/kakao","Elapsed":0.011}

@@ -1,0 +1,15 @@
+/sources/
+/.review-tmp
+/pc/KakaoTalk_Setup.exe
+/pc/extracted/
+/pc/tools/
+/pc/evidence/*.html
+/pc/runtime/
+__pycache__/
+/target/
+/.toolchain/
+/pc/mitm/conf/
+/pc/mitm/captures/
+/pc/mitm/media/
+/pc/mitm/iso/
+/loco/vendor/

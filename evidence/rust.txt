@@ -1,0 +1,6 @@
+rustc 1.93.1 (01f6ddf75 2026-02-11) (built from a source tarball)
+x86_64: mooo 18/18, kakaobridge receipts 15/15, styled text 7/7
+separate intended behavior: count=20000 first=2 readTarget=20001
+/tmp/tmp.hOcwsSvjk6/arm: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=8b504bb7265de9a2c7bfd0a4807e048e0a024820, for GNU/Linux 3.7.0, with debug_info, not stripped
+aarch64: mooo 18/18, kakaobridge receipts 15/15, styled text 7/7
+separate intended behavior: count=20000 first=2 readTarget=20001

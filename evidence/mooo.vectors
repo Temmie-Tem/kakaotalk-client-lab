@@ -1,0 +1,22 @@
+=== RUN   TestReviewVectors
+VECTOR commit 1 100 0 true 100 0 0 0
+VECTOR commit 1 100 0 false 100 0 0 0
+VECTOR commit 1 50 0 false 100 0 0 0
+VECTOR read 1 75 0 true 100 75 0 0
+VECTOR read 1 40 0 false 100 75 0 0
+VECTOR commit 2 20 0 true 20 0 0 0
+VECTOR read 2 20 0 true 20 20 0 0
+VECTOR gap 1 110 130 false 100 75 110 130
+VECTOR gap 1 125 140 false 100 75 110 140
+VECTOR resolve 1 120 0 false 100 75 121 140
+VECTOR reopen 1 0 0 false 100 75 121 140
+VECTOR reopen 2 0 0 false 20 20 0 0
+VECTOR resolve 1 140 0 false 100 75 0 0
+VECTOR commit 1 140 0 true 140 75 0 0
+VECTOR read 1 140 0 true 140 140 0 0
+VECTOR reopen 1 0 0 false 140 140 0 0
+VECTOR commit 2 9007199254740993 0 true 9007199254740993 20 0 0
+VECTOR reopen 2 0 0 false 9007199254740993 20 0 0
+--- PASS: TestReviewVectors (0.00s)
+PASS
+ok  	github.com/frrad/mooo/internal/continuity	0.003s

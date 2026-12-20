@@ -1,0 +1,31 @@
+mooo cffe9655b0abe364c78fab74fff68a7d1a963292
+bridge {'main_files': 66, 'main_lines': 13848, 'test_files': 98, 'test_lines': 23135}
+client {'main_files': 33, 'main_lines': 6796, 'test_files': 60, 'test_lines': 12727}
+continuity {'main_files': 1, 'main_lines': 539, 'test_files': 2, 'test_lines': 543}
+other {'main_files': 17, 'main_lines': 3119, 'test_files': 17, 'test_lines': 2318}
+protocol {'main_files': 72, 'main_lines': 10447, 'test_files': 81, 'test_lines': 9930}
+total {'main_files': 189, 'main_lines': 34749, 'test_files': 258, 'test_lines': 48653}
+skip TestAccountHistorySubprocessHelper
+Counter({('top', 'pass'): 1319, ('sub', 'pass'): 821, ('package', 'pass'): 30, ('package', 'skip'): 2, ('top', 'skip'): 1})
+Counter({'connector': 567, 'client': 304, 'media': 81, 'events': 75, 'chatmeta': 40, 'shadow': 35, 'registration': 30, 'loco': 21, 'chat': 20, 'continuity': 16, 'command': 15, 'reactions': 13, 'authstate': 10, 'bsonfield': 10, 'sessionlogin': 10, 'syncmsg': 10, 'matrix-lab': 10, 'macweb': 9, 'privatejson': 8, 'booking': 7, 'tokenrefresh': 6, 'chatlog': 5, 'strictjson': 5, 'testpolicy': 4, 'mooo-lab': 2, 'friends': 2, 'mchatlogs': 2, 'buildinfo': 1, 'history-hooks': 1})
+kakaobridge b499c3ab7cc0db0aadd01c1aad0eeb6988035bf7
+cmd {'main_files': 8, 'main_lines': 1024, 'test_files': 1, 'test_lines': 45}
+kakao {'main_files': 5, 'main_lines': 1064, 'test_files': 4, 'test_lines': 541}
+kknet {'test_files': 19, 'test_lines': 1958, 'main_files': 12, 'main_lines': 4906}
+loco {'main_files': 9, 'main_lines': 2601, 'test_files': 9, 'test_lines': 1550}
+total {'main_files': 34, 'main_lines': 9595, 'test_files': 33, 'test_lines': 4094}
+skip TestParseLoginlistResponse
+skip TestDigitalItemAssetIsAnEncryptedWebP
+skip TestParseChatOnRoomResponse
+skip TestParseChatInfoResponse
+skip TestParseGetMemResponse
+skip TestParseChatLogs
+skip TestParseWriteResponse
+skip TestAttachmentMetaFromRealMessages
+skip TestAttachmentShapesFromBothClients
+skip TestEmoteItemsResolveToTheItemCDN
+skip TestChatOnRoomPairsWatermarksWithMembers
+skip TestParseDecUnreadFromACapturedPush
+skip TestStickerDimensionsComeFromTheAsset
+Counter({('top', 'pass'): 126, ('top', 'skip'): 13, ('package', 'skip'): 7, ('package', 'pass'): 4})
+Counter({'kknet': 78, 'loco': 34, 'kakao': 12, 'kakaobridge': 2})

@@ -1,0 +1,27 @@
+=== RUN   TestReviewVectors
+VECTOR receipt 1 0 false
+VECTOR receipt 49 0 false
+VECTOR receipt 50 50 true
+VECTOR receipt 51 50 true
+VECTOR receipt 99 50 true
+VECTOR receipt 100 100 true
+VECTOR receipt 101 100 true
+VECTOR receipt 199 100 true
+VECTOR receipt 200 200 true
+VECTOR receipt 250 200 true
+VECTOR receipt 300 300 true
+VECTOR receipt 350 300 true
+VECTOR receipt 400 400 true
+VECTOR receipt 401 400 true
+VECTOR receipt 999 400 true
+VECTOR bold 안녕하세요 0 2 [<strong>안녕</strong>하세요]
+VECTOR bold 가😀나 1 2 [가<strong>😀</strong>나]
+VECTOR bold 가😀나 3 1 [가😀<strong>나</strong>]
+VECTOR bold <한&글> 1 3 [&lt;<strong>한&amp;글</strong>&gt;]
+VECTOR bold ABC안녕 2 3 [AB<strong>C안녕</strong>]
+VECTOR bold 한글 0 5 []
+VECTOR bold 별🌟빛 0 4 [<strong>별🌟빛</strong>]
+OBSERVED count=1 first=2 last=2 readTarget=2 found=true
+--- PASS: TestReviewVectors (0.00s)
+PASS
+ok  	github.com/libhwang50/kakaobridge/kknet	0.008s
