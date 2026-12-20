@@ -1,0 +1,168 @@
+import { DaemonClient } from './client.js';
+import { idString } from './protocol.js';
+
+/** @typedef {import('./protocol.js').Id} Id */
+/**
+ * @typedef {object} Context
+ * @property {Record<string, any>} event Original daemon event
+ * @property {string | undefined} chatId
+ * @property {string | undefined} logId
+ * @property {string | undefined} authorId
+ * @property {string} text
+ * @property {string[]} args
+ * @property {(text: string) => Promise<import('./client.js').WriteResult | false>} reply
+ * @property {(item: string) => Promise<import('./client.js').Target | false>} react
+ */
+/** @typedef {(ctx: Context) => unknown} Handler */
+
+function optionalId(value) {
+  if (value != null && value !== 0) return idString(value);
+}
+
+export class Bot {
+  #client;
+  #allowed;
+  #self;
+  #prefix;
+  #marker;
+  #cooldown;
+  #max;
+  #last = new Map();
+  #attempts = [];
+  #commands = new Map();
+  #listeners = new Map();
+  #started = false;
+  #stopped = false;
+  #log;
+
+  /**
+   * @param {{allowChats: Id[], prefix?: string, marker?: string, selfUserId?: Id,
+   * cooldownMs?: number, maxRepliesPerMinute?: number, client?: DaemonClient,
+   * log?: (message: string) => void}} options
+   */
+  constructor({ allowChats, prefix = '!', marker = '[bot] ', selfUserId, cooldownMs = 2000,
+    maxRepliesPerMinute = 10, client = new DaemonClient(), log = console.warn } = {}) {
+    if (!Array.isArray(allowChats) || !allowChats.length) throw new Error('allowChats is required');
+    if (typeof prefix !== 'string' || !prefix.trim() || typeof marker !== 'string' || !marker.trim()) {
+      throw new Error('prefix and marker must be nonempty');
+    }
+    if (!Number.isFinite(cooldownMs) || cooldownMs < 0 ||
+        !Number.isSafeInteger(maxRepliesPerMinute) || maxRepliesPerMinute < 1) {
+      throw new RangeError('invalid bot limits');
+    }
+    this.#allowed = new Set(allowChats.map(idString));
+    this.#self = selfUserId === undefined ? undefined : idString(selfUserId);
+    this.#client = client;
+    this.#prefix = prefix;
+    this.#marker = marker;
+    this.#cooldown = cooldownMs;
+    this.#max = maxRepliesPerMinute;
+    this.#log = log;
+  }
+
+  /** @param {string} name @param {Handler} handler */
+  command(name, handler) {
+    if (!name || /\s/.test(name)) throw new Error('expected a command name without whitespace');
+    this.#commands.set(name, handler);
+    return this;
+  }
+
+  /** @param {string} eventType @param {Handler} handler */
+  on(eventType, handler) {
+    if (!this.#listeners.has(eventType)) this.#listeners.set(eventType, new Set());
+    this.#listeners.get(eventType).add(handler);
+    return this;
+  }
+
+  async start() {
+    if (this.#started || this.#stopped) throw new Error('bot cannot be restarted');
+    this.#started = true;
+    process.once('SIGINT', this.stop);
+    process.once('SIGTERM', this.stop);
+    try {
+      this.#self ??= idString((await this.#client.status()).user_id);
+      if (this.#stopped) return;
+      this.#client.events().on('event', this.#receive).on('reconnect', this.#reconnecting);
+    } catch (error) {
+      if (this.#stopped) return;
+      this.stop();
+      throw error;
+    }
+  }
+
+  stop = () => {
+    this.#stopped = true;
+    process.off('SIGINT', this.stop);
+    process.off('SIGTERM', this.stop);
+    this.#client.off('event', this.#receive).off('reconnect', this.#reconnecting);
+    this.#client.close({ drain: this.#self !== undefined });
+  };
+
+  #reconnecting = ({ delayMs, error }) => {
+    this.#log(`subscription disconnected (${error.code}), reconnecting in ${delayMs} ms`);
+  };
+
+  // Reserve synchronously before awaiting IPC, including failed or uncertain writes.
+  async #write(chatId, logId, action, value) {
+    if (this.#stopped || !chatId || !logId || !this.#allowed.has(chatId)) return false;
+    const now = performance.now();
+    while (now - this.#attempts[0] >= 60000) this.#attempts.shift();
+    const last = this.#last.get(chatId);
+    const cooldown = last !== undefined && now - last < this.#cooldown;
+    if (cooldown || this.#attempts.length >= this.#max) {
+      this.#log(`dropped ${action} in ${chatId} (${cooldown ? 'cooldown' : 'minute limit'})`);
+      return false;
+    }
+    this.#last.set(chatId, now);
+    this.#attempts.push(now);
+    try {
+      return action === 'reply'
+        ? await this.#client.reply(chatId, logId, this.#marker + value)
+        : await this.#client.react(chatId, logId, value);
+    } catch (error) {
+      this.#log(`${action} failed in ${chatId} (${error.code ?? 'error'})`);
+      return false;
+    }
+  }
+
+  async #invoke(handler, ctx) {
+    try { await handler(ctx); }
+    catch (error) { this.#log(`handler failed (${error?.name ?? 'error'})`); }
+  }
+
+  #receive = event => {
+    try {
+      const type = event.event;
+      const chatId = optionalId(event.chat_id);
+      const logId = optionalId(event.log_id);
+      let authorId;
+      if (type === 'state') {
+        if (idString(event.user_id) !== this.#self) {
+          this.stop();
+          this.#log('daemon user changed, bot stopped');
+          return;
+        }
+      } else if (type !== 'error') {
+        if (!this.#allowed.has(chatId)) return;
+        authorId = optionalId(event.chat_log?.author_id ?? event.author_id ?? event.user_id ?? event.by?.user_id);
+        if (authorId === this.#self || event.own === true) return;
+      }
+
+      const text = event.chat_log?.message ?? '';
+      const tokens = text.startsWith(this.#prefix) ? text.slice(this.#prefix.length).split(/\s+/u) : [];
+      const name = tokens.shift();
+      const ctx = {
+        event, chatId, logId, authorId, text, args: tokens.filter(Boolean),
+        reply: value => this.#write(chatId, logId, 'reply', value),
+        react: item => this.#write(chatId, logId, 'react', item),
+      };
+      // Edits, deleted logs and feed rows must never re-run a command.
+      if (type === 'message' && !event.action && authorId && logId && this.#commands.has(name)) {
+        void this.#invoke(this.#commands.get(name), ctx);
+      }
+      for (const handler of this.#listeners.get(type) ?? []) void this.#invoke(handler, ctx);
+    } catch {
+      this.#log('dropped invalid daemon event');
+    }
+  };
+}

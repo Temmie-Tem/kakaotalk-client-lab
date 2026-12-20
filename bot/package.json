@@ -1,0 +1,6 @@
+{
+  "name": "kakaolab-bot",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" }
+}

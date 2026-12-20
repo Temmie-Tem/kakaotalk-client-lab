@@ -3,7 +3,7 @@
 **계정과 기기(duuid)가 같으면 한 프로세스만 로그인한다.** 같은 duuid로 두 프로세스를 실행했을 때 먼저 접속한 쪽에서 `loco: session ended by KICKOUT`을 관찰했다. 데몬 실행 중에는 일회성 실험용 `examples/live.rs`를 실행하지 않는다. 두 실행 파일 모두 실제 세션 파일 옆의 `<session>.lock`을 배타적으로 잠근다. 같은 런타임 디렉터리에서는 계정과 기기별 잠금으로 복사본을 통한 중복 실행도 막는다. 실행 중 잠금 파일을 지우지 않는다.
 
 ```text
-kakaolabctl / TUI(계획) / 봇 엔진(계획)
+kakaolabctl / TUI(계획) / Node.js 봇
           ↕ Unix 소켓, 한 줄에 JSON 하나
 kakaolabd  연결별 IPC 스레드 ↔ 명령 큐와 이벤트 구독
                               ↕
@@ -22,29 +22,86 @@ kakaolabd  연결별 IPC 스레드 ↔ 명령 큐와 이벤트 구독
 - **데몬의 자동 갱신은 기본으로 꺼져 있다.** `KAKAOLAB_AUTO_RENEW=1`은 refresh token이 있을 때 기존 LOGINLIST -950 처리에서 한 번 갱신을 허용한다. -950을 만료로 보는 것은 추정이다. 갱신하면 공유 토큰이 바뀌어 공식 클라이언트가 로그아웃된다. HTTP 401이나 다른 상태를 근거로 쓰기 요청을 다시 보내지 않는다.
 - 기존 `KAKAOLAB_PROXY`, `KAKAOLAB_PROXY_LOCO`, `KAKAOLAB_CA`, `KAKAOLAB_PILSNER_ZERT`, `KAKAOLAB_PILSNER_LISTEN`, `KAKAOLAB_TRACE`를 지원한다. 프록시는 인증 정보를 볼 수 있으며 추적 파일에는 메시지와 서명된 URL 등이 남을 수 있다.
 
-## 로컬 IPC
+## IPC 계약
 
-`$XDG_RUNTIME_DIR/kakaolab/<user_id>.sock`을 사용한다. 환경 변수가 비어 있으면 `/tmp/kakaolab-<uid>/<user_id>.sock`을 쓴다. 현재 사용자 소유의 디렉터리(0700)와 소켓(0600)만 허용한다. 같은 OS 사용자로 실행한 프로그램은 읽기와 발신 권한을 가진다.
+구현 기준은 [연결과 구독](loco/src/bin/kakaolabd/ipc.rs), [명령](loco/src/bin/kakaolabd/commands.rs), [이벤트](loco/src/bin/kakaolabd/events.rs), [세션 실행부](loco/src/bin/kakaolabd.rs)다.
 
-요청은 줄바꿈 포함 최대 64 KiB다. 예를 들어 `{"id":1,"cmd":"history","args":{"chat_id":7,"limit":10}}`에 `{"id":1,"ok":true,"result":[]}` 또는 `{"id":1,"ok":false,"error":{"code":"offline","message":"session is not online"}}`처럼 응답한다. ID는 정수로 보내며 채팅과 로그 ID는 양수다.
+### 연결과 프레임
 
-| 명령 | 인자와 동작 |
-|---|---|
-| `status`, `subscribe` | 연결 중에도 상태 조회와 이벤트 구독 가능. 구독 성공 응답 다음 줄부터 현재 상태와 후속 이벤트를 전송 |
-| `chats` | 알려진 방의 ID, 유형, 이름, 읽지 않은 로그 유무. 알 수 없는 유형과 이름은 null |
-| `history` | `chat_id, limit?`으로 방별 최근 200건 캐시에서 최신 1~100건을 오래된 순으로 반환. 기본 20건 |
-| `send`, `reply`, `edit`, `delete` | `chat_id` 필수. send 외에는 `log_id`, delete 외에는 `text` 필요. 수정·삭제는 캐시의 본인 메시지만 허용 |
-| `forward`, `emoticon` | 각각 `chat_id, log_id, to_chat_id`와 `chat_id, path, text?`. 기존 글·사진 공유와 보유한 타입 20 이모티콘 지원 |
-| `react`, `unreact` | `chat_id, log_id, item`으로 반응 추가·해제 |
-| `mark_read`, `open` | 각각 `chat_id, log_id`와 `chat_id`. open은 방을 열고 읽음과 동기화를 시작 |
-| 사진·파일 등 신규 미디어 전송 | `not_supported` 반환. [업로드 보류 사유](spec/GAPS.ko.md) 참고 |
+- Unix 스트림 소켓 경로는 `$XDG_RUNTIME_DIR/kakaolab/<user_id>.sock`이다. 변수가 없거나 비어 있으면 `/tmp/kakaolab-<uid>/<user_id>.sock`을 쓴다. [런타임 디렉터리와 소켓](loco/src/local.rs)은 현재 사용자 소유여야 하며 권한은 각각 0700과 0600이다. 심볼릭 링크는 거부한다. 같은 OS 사용자로 실행한 프로그램은 조회와 발신이 가능하다. [CLI](loco/src/bin/kakaolabctl.rs)는 `KAKAOLAB_USER_ID`가 없으면 유일한 `.sock` 파일을 선택한다.
+- UTF-8 JSON 객체 하나에 LF 하나를 붙인다. 읽기 단위와 줄 경계는 다를 수 있다. 요청은 LF 포함 **65,536바이트 이하**다. 초과하거나 LF 없이 끝나면 `id:null`인 `bad_request` 응답 후 연결을 닫는다. 명령 연결의 읽기 제한 시간은 60초, 소켓 쓰기 제한 시간은 2초다.
+- 요청의 `id`는 클라이언트가 지정한 u64, `cmd`는 문자열, `args`는 객체다. `args` 생략 시 `{}`를 쓴다. 정의되지 않은 필드는 거부한다. 인자 중 `_id`로 끝나는 값은 양의 i64다. **정수는 따옴표 없는 JSON 숫자**로 전송하고 64비트 정밀도를 유지한다.
+- 응답은 같은 `id`와 `ok`를 포함한다. 성공 시 `result`, 실패 시 `error` 객체의 `code`와 `message`(모두 문자열)를 보낸다. JSON이나 요청 ID를 읽을 수 없으면 `id`는 null이다. 한 연결에서 요청을 순서대로 처리한다. 구독에는 전용 연결을 쓴다.
 
-CLI는 `status`, `chats`, `history CHAT [N]`, `send CHAT TEXT`, `reply CHAT LOG TEXT`, `react CHAT LOG ITEM`, `unreact CHAT LOG ITEM`, `watch`를 지원한다. watch는 subscribe에 해당한다.
+예를 들어 다음 요청에는 아래 두 응답 중 하나가 온다.
 
-이벤트의 `event`는 `message`(수정·삭제 포함), `reaction`, `typing`, `read`, `member`, `openchat`, `state` 중 하나다. 메시지 본문은 `chat_log.message`에 표시용으로 제공하며 가려진 내용, 통화 신호, 원본 첨부와 미해석 패킷은 제외한다. 구독은 실시간이며 재연결 후 누락분은 history로 확인한다.
+```jsonl
+{"id":1,"cmd":"history","args":{"chat_id":7,"limit":10}}
+{"id":1,"ok":true,"result":[]}
+{"id":1,"ok":false,"error":{"code":"offline","message":"session is not online"}}
+```
+
+### 명령
+
+표에서 필드의 기본 자료형은 i64다. `str`은 문자열, `bool`은 불리언, `[T]`는 배열, `필드?`는 생략 가능, `T/null`은 값이 null일 수도 있다는 뜻이다. `State`와 `Log` 등은 아래에 정의한 객체다.
+
+| cmd | args | 성공 result |
+|---|---|---|
+| `status` | `{}` | `State` (현재 상태 이벤트 전체) |
+| `subscribe` | `{}` | `{"subscribed":true}` 다음 줄부터 현재 `State`와 후속 이벤트 |
+| `chats` | `{}` | `[{chat_id, type:str/null, name:str/null, unread:bool, last_log_id, watermark}]` |
+| `history` | `{chat_id, limit?:1..100}` | `[Log]` |
+| `send` | `{chat_id, text:str}` | `Write` |
+| `reply` | `{chat_id, log_id, text:str}` | `Write` |
+| `edit` | `{chat_id, log_id, text:str}` | `{chat_id, log_id, revision:i32}` |
+| `delete` | `{chat_id, log_id}` | `{chat_id, log_id}` |
+| `forward` | `{chat_id, log_id, to_chat_id}` | `{chat_id, log_id}` (대상 방과 새 로그) |
+| `emoticon` | `{chat_id, path:str, text?:str/null}` | `Write` |
+| `react` | `{chat_id, log_id, item:str}` | `{chat_id, log_id}` |
+| `unreact` | `{chat_id, log_id, item:str}` | `{chat_id, log_id}` |
+| `mark_read` | `{chat_id, log_id}` | `{chat_id, log_id}` |
+| `open` | `{chat_id}` | `{chat_id}` |
+
+- `Write`는 `{chat_id, log_id, msg_id, send_at, prev_id}`다. 요청의 `id`와 메시지의 `msg_id`, 로그의 `log_id`를 구분한다.
+- `chats`는 알려진 방을 ID 오름차순으로 반환한다. 모르는 `last_log_id`와 `watermark`는 0이고 `unread`는 `last_log_id > watermark`다. `history`는 방별 최근 200건 캐시에서 최신 `limit`건(기본 20)을 로그 ID 오름차순으로 반환한다.
+- 답장과 전달은 캐시의 원문을 참조한다. `forward`의 출발 방에는 `chat_id` 대신 `from_chat_id`도 허용한다. 수정·삭제는 캐시에 있는 본인 메시지만 가능하다. `emoticon`의 `path`는 보유한 타입 20 이모티콘 경로다. 반응의 `item`은 ASCII 숫자 두 묶음을 밑줄로 구분한다(예: `1_2`). 성공해도 별도 반응 이벤트가 없을 수 있다.
+- `mark_read`는 `log_id`를 읽음 위치로 요청한다. `open`은 방을 열고 읽음 처리와 방 유형에 맞는 동기화를 시작한다. 둘 다 쓰기 제한에 포함된다.
+- 요청 형식 오류는 `bad_request`, 오프라인은 `offline`, 큐 또는 쓰기 한도 초과는 `rate_limited`, 쓰기 후 상태 저장 실패는 `storage`다. 세션 오류는 [Error::code](loco/src/lib.rs)를 따른다(예: `missing_log`, `not_own_message`). `send_photo`, `send_photos`, `send_file`, `send_media`, `send_video`, `send_audio`, `send-photo`, `send-file`, `photo`, `file`, `media`는 모두 `not_supported`다. [업로드 보류 사유](spec/GAPS.ko.md)
+- CLI의 `watch`는 `subscribe`에 해당한다. CLI가 제공하는 나머지 명령은 `status`, `chats`, `history`, `send`, `reply`, `react`, `unreact`다.
+
+### 이벤트
+
+구독 성공 이후에는 요청을 더 보내지 않는다. 각 줄은 `id`와 `ok` 없이 `event` 문자열을 가진 객체다. 아래 표의 `action`도 문자열이며 ‘없음’이면 키를 생략한다. 재구독 시 과거 이벤트를 다시 보내지 않는다. 누락된 메시지는 `history`의 캐시 범위에서만 확인할 수 있다.
+
+| event | action | 그 밖의 필드 |
+|---|---|---|
+| `state` | 없음 | `user_id, state:str` 및 아래 상태별 필드 |
+| `message` | 없음 | `chat_id, log_id, chat_log:Log, no_seen:bool, silence:bool, push_alert:bool/null, author_nickname:str/null, noti_read:bool/null, link_id:i64/null` |
+| `message` | `edit` | `chat_id, log_id, feed_log_id, chat_log:Log` |
+| `message` | `delete` | `chat_id, log_id, feed_log_id` |
+| `message` | `feed` | `chat_id, log_id, feed_type:i32` |
+| `reaction` | 없음 | `chat_id, link_id:i64/null, log_id, revision, reactions:[Reaction], mine:[Mine]/null` |
+| `typing` | 없음 | `user_id, chat_id, kind:i32, log_id` |
+| `read` | 없음 | `chat_id, user_id, watermark, service_id:i64/null, own:bool` |
+| `member` | `join`, `leave`, `kick`, `kicked`, `role` | `chat_id, log_id, feed_type:i32, members:[Member]` |
+| `openchat` | `link` | `link_id, name:str, description:str/null, host:Member, otk:i32` (방 ID 없음) |
+| `openchat` | `staff_only` | `chat_id, log_id, event_type:i32` |
+| `openchat` | `voice_room` | `chat_id, revision, meta:Voice` |
+| `openchat` | `profile` | `chat_id, link_id, member:Member` |
+| `openchat` | `hidden` | `chat_id, log_id, chat_log_infos:[{logId, type:i32}], cover_type:str, hidden:bool` |
+| `openchat` | `bots` | `chat_id, bots:[{pid, uid}], author_id, revision` |
+| `openchat` | `bot_changed` | `chat_id, log_id, added:bool, bot:{user_id, nick:str}, by:{user_id, nick:str}` |
+| `openchat` | `notice` | `chat_id, log_id, web_link:str` |
+| `openchat` | `meta` | `chat_id, metas:[{t:i32, revision, summary:str}]` |
+| `error` | 없음 | `error:{code:"slow_subscriber", message:"event queue full"}` 전송 시도 후 종료 |
+
+- `State`는 `event:"state"`를 포함한다. `state`가 `connecting`, `online`이면 추가 필드가 없다. `backoff`이면 `delay_ms`(음이 아닌 정수), `disconnected`와 `stopped`이면 `reason:str, code:str, status:정수/null`이 붙는다.
+- `Log`의 공통 필드는 `{chat_id, log_id, kind:i32, author_id, send_at, msg_id, prev_id, revision:i32, scope:i32, thread_id:i64/null, hidden:bool, deleted:bool}`이다. `hidden`과 `deleted`가 모두 false이고 `kind`가 0, 51, 52 이외일 때만 `message:str, forwarded:bool`을 추가한다. 이때 답장 원문을 알면 `src_log_id`, 반응 캐시가 있으면 `reactions:{revision, reactions:[Reaction], mine:[Mine]/null}`도 추가한다. 수정·삭제의 `log_id`는 대상이고 `feed_log_id`는 변경 알림 로그다.
+- `Reaction`은 `{kind:i32, item:str, count:u64, alt:str/null}`, `Mine`은 `{kind:i32, item:str}`이다. `Member`는 `{userId, nickName:str, mt:i32/null, ptp:i32/null, pli?}`다. 중첩 키의 대소문자에 유의한다.
+- `Voice`는 `{liveon:bool, title:str, call_id, start_time, update_time, blind:bool}` 또는 `{count:u64}`다. 원본 첨부, 통화 신호, Pilsner 본문과 미해석 패킷은 이벤트로 내보내지 않는다.
 
 ## 제한과 확장
 
 - 상태 조회와 구독 외에는 온라인에서만 처리한다. 연결은 최대 32개, 명령 큐는 8건, 구독 큐는 각 64건이다. 밀린 구독은 가능하면 마지막에 `error` 이벤트로 `slow_subscriber`를 알리고 끊는다.
 - 기존 Session 지연과 쓰기 제한(기본 간격 1.5초, 분당 10건)을 유지한다. 데몬은 재접속을 포함해 최근 60초간 쓰기 시도 20건까지 허용한다. `KAKAOLAB_WRITES_PER_MINUTE`로 1~20 사이에서 낮출 수 있다. 초과하거나 명령 큐가 차면 `rate_limited`를 반환한다. 응답을 잃은 쓰기는 전달 여부가 불확실하므로 자동 재전송하지 않는다.
-- 봇 엔진은 별도 프로세스로 계획한다. 구독기 → 규칙 평가 → 데몬 명령 순으로 처리하고 본인이 관리하는 방에서만 사용한다. 타인 사칭과 대량 발송은 허용하지 않는다.
+- [Node.js 봇](bot/README.ko.md)은 별도 프로세스로 실행한다. 현재는 본인 계정들만 참여하는 방을 명시적으로 허용해 사용한다. 타인 사칭과 대량 발송은 허용하지 않는다.
