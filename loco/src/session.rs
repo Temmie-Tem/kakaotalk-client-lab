@@ -290,6 +290,9 @@ pub struct Session<S: TimedStream = TcpStream> {
     room_clock: Arc<dyn Fn() -> Instant + Send + Sync>,
     auto_read: bool,
     writes: WriteWindow,
+    /// Explicit read/open requests: counted per minute but outside the message gap, so a bot can
+    /// mark a command read and reply right after without the reply being refused as too soon.
+    receipts: WriteWindow,
     ended: Option<&'static str>,
     idle_since: Instant,
     ping_interval: Duration,
@@ -404,6 +407,10 @@ impl<S: TimedStream> Session<S> {
             auto_read: cfg.auto_read,
             writes: WriteWindow {
                 limits: cfg.write_limits,
+                ..Default::default()
+            },
+            receipts: WriteWindow {
+                limits: WriteLimits { min_interval: Duration::ZERO, per_minute: 20 },
                 ..Default::default()
             },
             ended: None,
@@ -1128,7 +1135,7 @@ impl<S: TimedStream> Session<S> {
 
     /// Charge an explicit client operation once, independently of automatic receipts.
     pub fn request_read(&mut self, chat: i64, watermark: i64) -> Result<()> {
-        self.writes.record()?;
+        self.receipts.record()?;
         if self.opened.contains_key(&chat) {
             self.mark_read(chat, watermark)
         } else {
@@ -1139,7 +1146,7 @@ impl<S: TimedStream> Session<S> {
     }
 
     pub fn request_open(&mut self, chat: i64) -> Result<()> {
-        self.writes.record()?;
+        self.receipts.record()?;
         self.open_room(chat)
     }
 
@@ -1311,6 +1318,19 @@ impl<S: TimedStream> Session<S> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn receipts_have_no_gap_so_a_reply_can_follow_a_read() {
+        let mut receipts = WriteWindow { limits: WriteLimits { min_interval: Duration::ZERO, per_minute: 20 }, ..Default::default() };
+        let writes = WriteWindow::default();
+        let now = Instant::now();
+        for _ in 0..20 { receipts.record().unwrap(); }
+        assert_eq!(receipts.record(), Err(Error::RateLimited));
+        // A read never touches the message window: the first message right after it is allowed.
+        assert!(writes.attempts.is_empty());
+        let mut writes = writes;
+        writes.check(now).unwrap();
+    }
 
     #[test]
     fn ping_reply_deadline_survives_short_polls() {
