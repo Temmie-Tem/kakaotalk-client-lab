@@ -105,7 +105,7 @@ impl Renewal {
         }
     }
 
-    pub(crate) fn renew(&self) -> Result<(String, bool)> {
+    pub(crate) fn renew(&self, trace: Option<&crate::Trace>) -> Result<(String, bool)> {
         // Reserve the replacement before spending a rotating credential. Concurrent
         // writers using the same path cannot send the same refresh token.
         let mut name = self.path.as_os_str().to_owned();
@@ -127,7 +127,10 @@ impl Renewal {
             let refresh = data.refresh_token.as_deref().filter(|s| !s.trim().is_empty())
                 .ok_or(Error::Malformed("missing refresh_token"))?;
             let req = request(&self.profile, &data.oauth_token, &data.duuid, refresh);
-            let response = (self.transport)(&req)?;
+            let response = match trace {
+                Some(t) => t.dispatch(&req, self.transport),
+                None => (self.transport)(&req),
+            }?;
             if response.status != 200 {
                 return Err(Error::HttpStatus(response.status));
             }

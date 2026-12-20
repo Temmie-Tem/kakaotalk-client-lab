@@ -13,3 +13,5 @@ __pycache__/
 /pc/mitm/media/
 /pc/mitm/iso/
 /loco/vendor/
+
+*.trace.jsonl

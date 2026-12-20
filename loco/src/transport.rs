@@ -19,12 +19,17 @@ pub struct TlsTarget {
 /// Blocking streams that can bound each read by the remaining session deadline.
 pub trait TimedStream: Read + Write {
     fn set_read_timeout(&self, timeout: Option<Duration>) -> io::Result<()>;
+
+    /// Actual peer, if the transport has a network endpoint.
+    fn remote_addr(&self) -> Option<SocketAddr> { None }
 }
 
 impl TimedStream for TcpStream {
     fn set_read_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
         TcpStream::set_read_timeout(self, timeout)
     }
+
+    fn remote_addr(&self) -> Option<SocketAddr> { self.peer_addr().ok() }
 }
 
 pub fn default_root_store() -> RootCertStore {
@@ -78,6 +83,7 @@ pub struct LocoConn<S: Read + Write = TcpStream> {
     stream: StreamOwned<ClientConnection, S>,
     producer: Producer,
     next_id: u32,
+    pub(crate) trace: Option<crate::Trace>,
 }
 
 fn invalid_frame(error: Error) -> io::Error {
@@ -114,6 +120,7 @@ impl<S: Read + Write> LocoConn<S> {
             stream: verified_tls(stream, server_name, root_store.into(), vec![])?,
             producer: Producer::default(),
             next_id: 1,
+            trace: None,
         })
     }
 
@@ -131,7 +138,9 @@ impl<S: Read + Write> LocoConn<S> {
     pub fn send(&mut self, packet: &Packet) -> io::Result<()> {
         let frame = packet.encode(0).map_err(invalid_frame)?;
         self.stream.write_all(&frame)?;
-        self.stream.flush()
+        self.stream.flush()?;
+        if let Some(t) = &self.trace { t.packet("send", packet); }
+        Ok(())
     }
 
     /// Submit adjacent LOCO frames to rustls together, without a flush between them.
@@ -139,7 +148,12 @@ impl<S: Read + Write> LocoConn<S> {
         let mut bytes = first.encode(0).map_err(invalid_frame)?;
         bytes.extend(second.encode(0).map_err(invalid_frame)?);
         self.stream.write_all(&bytes)?;
-        self.stream.flush()
+        self.stream.flush()?;
+        if let Some(t) = &self.trace {
+            t.packet("send", first);
+            t.packet("send", second);
+        }
+        Ok(())
     }
 
     /// Return one packet in wire order, including unsolicited pushes.
@@ -164,6 +178,7 @@ impl<S: Read + Write> LocoConn<S> {
         let mut buf = [0; 16 * 1024];
         loop {
             if let Some(packet) = self.producer.next_packet().map_err(invalid_frame)? {
+                if let Some(t) = &self.trace { t.packet("recv", &packet); }
                 return Ok(packet);
             }
             before_read(&self.stream.sock)?;

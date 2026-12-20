@@ -9,6 +9,8 @@ pub mod producer;
 pub mod profile;
 pub mod secure;
 pub mod session;
+mod trace;
+use trace::Trace;
 pub mod transport;
 pub mod winqt;
 

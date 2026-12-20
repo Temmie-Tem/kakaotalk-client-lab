@@ -5,3 +5,5 @@
 *.sync.json
 *.sync.json.tmp-*
 *.renew.tmp
+
+*.trace.jsonl

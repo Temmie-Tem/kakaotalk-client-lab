@@ -24,7 +24,7 @@ thread_local! {
 }
 
 fn media_http(mut pilsner: http::Server, uploads: [http::Server; 4]) {
-    http::start(&mut pilsner, &[]);
+    http::start(&mut pilsner, &[0, 3, 0, 0, 0, 50]);
     for (index, mut s) in uploads.into_iter().enumerate() {
         let bytes = ITEMS[index];
         let path = format!("/offset-up/{index}/?signature=Z%2B%2f&finalize=true");
@@ -169,9 +169,9 @@ impl Scenario for Media {
     }
 }
 
-#[test]
-fn serial_session_keeps_pilsner_open_through_kage_and_reuses_it_for_reaction() {
+fn run_media(trace: Option<&std::path::Path>) {
     let mut cfg = SessionConfig::new(WIN_QT, 42, "device".into(), "dummy".into());
+    if let Some(path) = trace { cfg.enable_trace(path).unwrap(); }
     cfg.post_login = false;
     cfg.delays = Delays::ZERO;
     cfg.write_limits.min_interval = Duration::ZERO;
@@ -189,6 +189,70 @@ fn serial_session_keeps_pilsner_open_through_kage_and_reuses_it_for_reaction() {
     cfg.sync_state.msg_id_counter = Some(MsgIdCounter::new(41).unwrap());
     run_session(cfg, Media);
     handle.join().unwrap();
+}
+
+#[test]
+fn serial_session_keeps_pilsner_open_through_kage_and_reuses_it_for_reaction() {
+    let path = std::env::temp_dir().join(format!("loco-media-{}.trace.jsonl", std::process::id()));
+    run_media(Some(&path));
+    let text = fs::read_to_string(&path).unwrap();
+    run_media(None);
+    assert_eq!(fs::read_to_string(&path).unwrap(), text, "disabled session wrote a trace");
+    fs::remove_file(path).unwrap();
+    assert!(!text.contains("dummy") && !text.contains("kakaolab file upload test"));
+    assert!(!text.contains("64756d6d79") && !text.contains("646576696365"));
+    let lines: Vec<serde_json::Value> = text.lines().map(|s| serde_json::from_str(s).unwrap()).collect();
+    assert!(lines.iter().all(|l| l["ts"].is_f64() && l["mono"].is_f64()));
+    assert!(lines.windows(2).all(|w| w[0]["mono"].as_f64() <= w[1]["mono"].as_f64()));
+    let packets: Vec<_> = lines.iter().filter(|l| l["event"] == "loco").collect();
+    assert_eq!(packets.len(), 32);
+    for (i, pair) in packets.as_chunks::<2>().0.iter().enumerate() {
+        assert_eq!(pair[0]["direction"], "send");
+        assert_eq!(pair[1]["direction"], "recv");
+        assert_eq!(pair[0]["packet_id"], i+1);
+        assert_eq!(pair[0]["method"], pair[1]["method"]);
+    }
+    assert_eq!(packets[0]["method"], "CHECKIN");
+    assert_eq!(packets[2]["method"], "LOGINLIST");
+    assert!(packets[2]["body"].to_string().contains("<masked:5>"));
+    assert!(packets[2]["body"].to_string().contains("<duuid>"));
+
+    let http: Vec<_> = lines.iter().filter(|l| l["event"] == "http").collect();
+    assert_eq!(http.len(), 18);
+    for pair in http.as_chunks::<2>().0 {
+        assert_eq!(pair[0]["direction"], "send");
+        assert_eq!(pair[1]["direction"], "recv");
+        assert_eq!(pair[0]["connection_id"], pair[1]["connection_id"]);
+        assert_eq!(pair[0]["stream_id"], pair[1]["stream_id"]);
+        assert_eq!(pair[1]["status"], 200);
+        assert_eq!(pair[0]["tls"], "TLSv1_3");
+        assert!(pair[0]["remote"].is_null()); // pipes
+    }
+    let id = &http[0]["connection_id"];
+    assert_eq!(http[0]["alpn"], "h2");
+    assert_eq!(http[0]["headers"][6], json!(["authorization","<access:5>-<duuid:6>"]));
+    assert!(http[1]["body"]["utf8"].as_str().unwrap().contains(r#""uploadKey":"key0""#));
+    assert_eq!(http[16]["connection_id"], *id);
+    assert_eq!(http[16]["stream_id"], 9);
+    assert_eq!(http[2]["protocol"], "HTTP/1.1");
+    assert_eq!(http[2]["path"], "/offset-up/0/?signature=Z%2B%2f&finalize=true");
+    assert_ne!(http[2]["connection_id"], http[6]["connection_id"]);
+    assert!(http[2]["stream_id"].is_null() && http[2]["alpn"].is_null());
+    let file = &http[2]["body"];
+    assert_eq!(file["file_len"], FILE.len());
+    assert_eq!(file["sha1"], "4792991c5502b351d5d4bc5575ed0967579af88f");
+    assert_eq!(file["len"].to_string(), http[2]["headers"][2][1]);
+    assert!(file["head"].as_str().unwrap().ends_with("Content-Type: text/plain\r\n\r\n"));
+    assert_eq!(http[3]["headers"][0][0], "Content-Length");
+
+    let frames: Vec<_> = lines.iter().filter(|l| l["event"] == "h2_frame").collect();
+    assert!(frames.iter().all(|l| l["connection_id"] == *id));
+    assert_eq!(frames[0]["settings"], json!([[2,0]]));
+    assert_eq!(frames[1]["settings"], json!([[3,50]]));
+    assert_eq!(frames[1]["direction"], "recv");
+    assert_eq!(frames[2]["flags"], 1);
+    assert!(frames.iter().any(|f| f["type"] == 6 && f["length"] == 8 && f["flags"] == 1));
+    assert_eq!(frames.last().unwrap()["type"], 7);
 }
 
 #[derive(Clone)]
@@ -239,4 +303,68 @@ fn unobserved_paths_stop_before_upload_or_counter_consumption() {
     });
     cfg.sync_state.msg_id_counter = Some(MsgIdCounter::new(41).unwrap());
     run_session(cfg, Unobserved);
+}
+
+#[derive(Clone)]
+struct KageFailure;
+
+impl Scenario for KageFailure {
+    fn serve<S: Read + Write>(self, mut s: StreamOwned<ServerConnection, S>) {
+        request(&mut s, 2, "LOGINLIST");
+        s.write_all(&frame(2, "LOGINLIST", status(0))).unwrap();
+        exchange(&mut s, 3, "CHATONROOM", winqt::chatonroom(7, 0));
+        exchange(&mut s, 4, "NOTIREAD", winqt::notiread(7, 0));
+        exchange(&mut s, 5, "ACTION", winqt::action(7, 1));
+        request(&mut s, 6, "SHIP");
+        s.write_all(&frame(6, "SHIP", status(0).push("rd", Value::Bool(true)))).unwrap();
+        exchange(&mut s, 7, "PING", winqt::ping());
+    }
+
+    fn check<S: TimedStream>(self, client: &mut Session<S>, _: Document) {
+        let file = std::env::temp_dir().join(format!("loco-404-{}.gif", std::process::id()));
+        fs::File::create_new(&file).unwrap().write_all(A).unwrap();
+        let result = client.send_photos(7, &[&file]);
+        fs::remove_file(file).unwrap();
+        assert_eq!(result, Err(Error::HttpStatus(404)));
+        client.send_request("PING", winqt::ping()).unwrap();
+    }
+}
+
+#[test]
+fn trace_retains_kage_404_before_media_status_check() {
+    const ERROR: &str = r#"{"msg":"Not found upload ready key."}"#;
+    let path = std::env::temp_dir().join(format!("loco-404-{}.trace.jsonl", std::process::id()));
+    let mut cfg = SessionConfig::new(WIN_QT, 42, "device".into(), "dummy".into());
+    cfg.post_login = false;
+    cfg.delays = Delays::ZERO;
+    cfg.enable_trace(&path).unwrap();
+    let (mut client, [mut kage]) = http::fixture(["kage.talk.kakao.com"]);
+    let server = std::thread::spawn(move || {
+        let mut head = Vec::new();
+        while !head.ends_with(b"\r\n\r\n") { head.push(http::read(&mut kage, 1)[0]); }
+        let len = std::str::from_utf8(&head).unwrap().lines()
+            .find_map(|h| h.strip_prefix("Content-Length: ")).unwrap().parse().unwrap();
+        http::read(&mut kage, len);
+        write!(kage, "HTTP/1.1 404 Not Found\r\nX: a\r\nX: b\r\nContent-Length: {}\r\n\r\n{ERROR}", ERROR.len()).unwrap();
+        kage.flush().unwrap();
+    });
+    cfg.media_transport = Box::new(move |req| {
+        if req.host == http::PILSNER {
+            let prepared = json!({
+                "url":"https://kage.talk.kakao.com/up?x=%2F&finalize=true", "resource":"r",
+                "uploadKey":"k", "resourceType":"t", "chunkSize":1024, "needReady":false,
+            });
+            return Ok(Response { status: 200, headers: vec![], body: prepared.to_string().into_bytes() });
+        }
+        client.send(req)
+    });
+    run_session(cfg, KageFailure);
+    server.join().unwrap();
+    let text = fs::read_to_string(&path).unwrap();
+    fs::remove_file(path).unwrap();
+    let error = text.lines().map(|s| serde_json::from_str::<serde_json::Value>(s).unwrap())
+        .find(|l| l["event"] == "http" && l["status"] == 404).unwrap();
+    assert_eq!(error["path"], "/up?x=%2F&finalize=true");
+    assert_eq!(error["body"]["utf8"], ERROR);
+    assert_eq!(error["headers"], json!([["X","a"],["X","b"],["Content-Length",ERROR.len().to_string()]]));
 }

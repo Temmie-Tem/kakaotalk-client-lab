@@ -5,10 +5,11 @@ mod h2;
 mod hpack;
 
 use crate::transport::{verified_tls, TimedStream};
-use crate::{Error, Result};
+use crate::{Error, Result, Trace};
+use crate::trace::Http;
 use rustls::RootCertStore;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
 const MAX_BODY: usize = 1024 * 1024;
@@ -78,17 +79,20 @@ impl<S: TimedStream> Client<S> {
         let headers = request.wire_headers()?;
         let Some(index) = H2_HOSTS.iter().position(|h| request.host.eq_ignore_ascii_case(h)) else {
             let (stream, roots) = (self.connect)(request.host)?;
-            return request.exchange(stream, roots, &headers);
+            let trace = Trace::current(request).map(|t| (t, stream.remote_addr()));
+            return request.exchange(stream, roots, &headers, trace);
         };
+        let trace = Trace::current(request);
         let slot = &mut self.connections[index];
         // Only replace an old connection *before* handing it a request.
-        if slot.as_mut().is_some_and(|conn| !conn.reusable()) {
+        if slot.as_mut().is_some_and(|conn| !conn.reusable(trace.as_ref())) {
             *slot = None;
         }
         if slot.is_none() {
             let (stream, roots) = (self.connect)(request.host)?;
             stream.set_read_timeout(Some(TIMEOUT))?;
-            *slot = Some(h2::Connection::open(stream, request.host, roots)?);
+            let trace = trace.map(|t| (t, stream.remote_addr()));
+            *slot = Some(h2::Connection::open(stream, request.host, roots, trace)?);
         }
         let conn = slot.as_mut().unwrap();
         let result = conn.request(request, &headers);
@@ -178,12 +182,13 @@ impl<'a> Request<'a> {
     pub fn send(&self) -> Result<Response> {
         let bytes = self.wire_headers()?;
         let (socket, roots) = connect(self.host)?;
-        self.exchange(socket, roots, &bytes)
+        let trace = Trace::current(self).map(|t| (t, socket.remote_addr()));
+        self.exchange(socket, roots, &bytes, trace)
     }
 
     /// An already connected, timeout-configured stream, e.g. a local TLS fixture.
     pub fn send_over(&self, stream: impl Read + Write, roots: RootCertStore) -> Result<Response> {
-        self.exchange(stream, Some(roots), &self.wire_headers()?)
+        self.exchange(stream, Some(roots), &self.wire_headers()?, Trace::current(self).map(|t| (t, None)))
     }
 
     fn exchange(
@@ -191,15 +196,19 @@ impl<'a> Request<'a> {
         stream: impl Read + Write,
         roots: Option<RootCertStore>,
         bytes: &[u8],
+        trace: Option<(Trace, Option<SocketAddr>)>,
     ) -> Result<Response> {
         if requires_h2(self.host) {
-            return h2::Connection::open(stream, self.host, roots)?.request(self, bytes);
+            return h2::Connection::open(stream, self.host, roots, trace)?.request(self, bytes);
         }
         let mut tls = verified_tls(stream, self.host.into(), roots, vec![])?;
+        let trace = trace.map(|(t, peer)| Http::new(t, peer, &tls.conn));
         tls.write_all(bytes)?;
         tls.write_all(&self.body)?;
         tls.flush()?;
+        if let Some(t) = &trace { t.request(self, None, bytes); }
         let result = parse(&mut tls);
+        if let (Some(t), Ok(resp)) = (&trace, &result) { t.response(self, None, resp); }
         tls.conn.send_close_notify();
         let _ = tls.flush();
         result

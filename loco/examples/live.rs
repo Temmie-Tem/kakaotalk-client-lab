@@ -91,7 +91,8 @@ fn parse_mode(args: &[String], configured_chat: impl FnOnce() -> Result<i64>) ->
             "--send-photo <path> [--send-photo <path> ...] | --send-file <path> | ",
             "--emoticon <chat_id> <path> [text]]\n",
             "Media sends require KAKAOLAB_CHAT_ID. Share text (1) or photos (2). Edit or delete only your own cached messages. ",
-            "Send only owned 360x360 type-20 emoticons. Large emoticons are receive-only."
+            "Send only owned 360x360 type-20 emoticons. Large emoticons are receive-only.\n",
+            "Optional KAKAOLAB_TRACE=<path> appends private JSONL (messages, IDs and URLs). Never commit it."
         ).into()),
     }
 }
@@ -319,6 +320,9 @@ fn live() -> Result<()> {
     let mode = mode()?;
     let path = PathBuf::from(env::var_os("KAKAOLAB_SESSION").ok_or("KAKAOLAB_SESSION is unset")?);
     let mut cfg = SessionConfig::from_file(WIN_QT, &path)?;
+    if let Some(path) = env::var_os("KAKAOLAB_TRACE") {
+        cfg.enable_trace(Path::new(&path))?;
+    }
     if matches!(mode, Mode::Renew) {
         let rotated = cfg.renew_token()?;
         println!("renewed=true refresh_rotated={rotated}");

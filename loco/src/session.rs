@@ -120,6 +120,7 @@ pub struct SessionConfig {
     pub renewal: Option<Renewal>,
     /// Receives credentials and file data. Override only for trusted offline fixtures.
     pub media_transport: HttpTransport,
+    trace: Option<crate::Trace>,
     /// None resolves the ticket service at login time.
     pub checkin_target: Option<TlsTarget>,
     pub loco_sni: String,
@@ -147,10 +148,17 @@ impl SessionConfig {
         Ok(cfg)
     }
 
+    /// Append local diagnostics containing private messages, URLs and identifiers.
+    /// Never commit or share the trace file.
+    pub fn enable_trace(&mut self, path: &std::path::Path) -> io::Result<()> {
+        self.trace = Some(crate::Trace::open(path, &self.duuid)?);
+        Ok(())
+    }
+
     /// HTTP only. Returns whether the refresh token changed.
     pub fn renew_token(&mut self) -> Result<bool> {
         let renewal = self.renewal.as_ref().ok_or(Error::Malformed("missing refresh_token"))?;
-        let (access, rotated) = renewal.renew()?;
+        let (access, rotated) = renewal.renew(self.trace.as_ref())?;
         self.oauth_token = access;
         Ok(rotated)
     }
@@ -162,6 +170,7 @@ impl SessionConfig {
             duuid,
             oauth_token,
             renewal: None,
+            trace: None,
             media_transport: {
                 let mut client = crate::http::Client::default();
                 Box::new(move |request| client.send(request))
@@ -275,6 +284,7 @@ impl<S: TimedStream> Session<S> {
         };
         let mut open = || -> Result<LocoConn<S>> {
             let mut ticket = connect(checkin_target.clone(), cfg.root_store.clone())?;
+            ticket.trace = cfg.trace.clone();
             let body = winqt::checkin(&cfg.profile, cfg.user_id);
             let request = ticket.next_request("CHECKIN", body.encode());
             ticket.send(&request)?;
@@ -286,6 +296,7 @@ impl<S: TimedStream> Session<S> {
             let (host, port) = winqt::checkin_endpoint(&reply.body)?;
             drop(ticket);
             let mut conn = connect(target(&host, port, cfg.loco_sni.clone())?, cfg.root_store.clone())?;
+            conn.trace = cfg.trace.clone();
             conn.set_next_request_id(2);
             Ok(conn)
         };
@@ -302,7 +313,13 @@ impl<S: TimedStream> Session<S> {
                 profile: cfg.profile,
                 duuid: cfg.duuid.clone(),
                 access: String::new(),
-                send: cfg.media_transport,
+                send: match cfg.trace.clone() {
+                    None => cfg.media_transport,
+                    Some(trace) => {
+                        let mut send = cfg.media_transport;
+                        Box::new(move |req| trace.dispatch(req, &mut send))
+                    }
+                },
             },
             queued: VecDeque::new(),
             idle_since: Instant::now(),
@@ -344,7 +361,7 @@ impl<S: TimedStream> Session<S> {
             (Ok(()), _) => reply,
             // [추정] Older clients treat -950 as expiration. Not observed on win_qt.
             (Err(Error::Status(-950)), Some(renewal)) => {
-                (login.oauth_token, _) = renewal.renew()?;
+                (login.oauth_token, _) = renewal.renew(cfg.trace.as_ref())?;
                 drop(session.conn);
                 session.conn = open()?;
                 session.pending.clear();
@@ -370,7 +387,7 @@ impl<S: TimedStream> Session<S> {
     pub fn renew_token(&mut self) -> Result<bool> {
         self.active()?;
         let renewal = self.renewal.as_ref().ok_or(Error::Malformed("missing refresh_token"))?;
-        let (access, rotated) = renewal.renew()?;
+        let (access, rotated) = renewal.renew(self.conn.trace.as_ref())?;
         self.media.access = access;
         Ok(rotated)
     }

@@ -49,6 +49,10 @@ impl Document {
         self.0.iter().find(|(k, _)| k == key).map(|(_, v)| v)
     }
 
+    pub(crate) fn fields_mut(&mut self) -> &mut [(String, Value)] {
+        &mut self.0
+    }
+
     pub(crate) fn values(&self) -> impl Iterator<Item = &Value> {
         self.0.iter().map(|(_, value)| value)
     }
