@@ -3,6 +3,7 @@
 mod edit;
 mod media;
 mod pilsner;
+mod reaction;
 mod rooms;
 mod sync;
 pub use rooms::{CachedMember, ChatKind, RoomInfo};

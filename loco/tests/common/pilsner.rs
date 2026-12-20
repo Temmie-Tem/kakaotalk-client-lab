@@ -212,3 +212,173 @@ fn listen_only_idle_events_and_end_in_split_trailers() {
     });
     assert!(rows.iter().any(|r| r["event"] == "pilsner_end" && r["reason"] == "END_STREAM"));
 }
+
+const ITEM: &str = "1200509_029";
+
+fn reaction_push(chat: i64, log: i64, revision: i64, added: bool) -> Vec<u8> {
+    let (content, extra) = if added {
+        (r#"{"rx":[{"k":2,"o":"1200509_029","c":1,"a":{"ko":"사랑"}}]}"#,
+         r#"{"myRx":[{"k":2,"o":"1200509_029"}]}"#)
+    } else {
+        (r#"{"rx":[]}"#, r#"{"myRx":[]}"#)
+    };
+    let doc = Document::new().push("type", Value::Int32(2))
+        .push("chatId", Value::Int64(chat)).push("logId", Value::Int64(log))
+        .push("revision", Value::Int64(revision))
+        .push("content", Value::String(content.into())).push("extra", Value::String(extra.into()));
+    harness::frame(100, "CHGLOGMETA", doc)
+}
+
+fn reaction_headers(revision: Option<u64>) -> Vec<u8> {
+    let base = "/emoticon/chat/rx/do?chatId=7&logId=42&revision=";
+    let path = match revision {
+        Some(t) => format!("{base}{t}&add=2%3a1200509_029&tag=%7b%22chatId%22%3a7%2c%22objectCode%22%3a%221200509_029%22%7d"),
+        None => format!("{base}0&remove=2%3a1200509_029&tag=%7b%22chatId%22%3a7%7d"),
+    };
+    // POST, https, indexed :authority from zert, literal :path.
+    let mut block = vec![0x83, 0x87, 0xbe, 4];
+    if path.len() >= 127 {
+        block.extend([127, (path.len() - 127) as u8]);
+    } else {
+        block.push(path.len() as u8);
+    }
+    block.extend_from_slice(path.as_bytes());
+    block.extend_from_slice(b"\x0f\x04\x03*/*\x0f\x08\x0ctoken-device\x00\x0atalk-agent\x0ewin_qt/26.11.0\x00\x0dtalk-language\x02ko");
+    block
+}
+
+#[derive(Clone)]
+struct Reactions(std::sync::Arc<std::sync::Mutex<Server>>);
+
+impl Scenario for Reactions {
+    fn serve<S: Read + Write>(self, mut s: StreamOwned<ServerConnection, S>) {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let now = || SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+        request(&mut s, 2, "LOGINLIST");
+        let room = Document::new().push("c", Value::Int64(7)).push("ll", Value::Int64(42));
+        let login = status(0).push("chatDatas", Value::Array(vec![Value::Document(room)]));
+        s.write_all(&harness::frame(2, "LOGINLIST", login)).unwrap();
+        s.flush().unwrap();
+
+        let mut h = self.0.lock().unwrap();
+        http::start(&mut *h, &[]);
+        zert(&mut h);
+        harness::exchange(&mut s, 3, "CHATONROOM", loco::winqt::chatonroom(7, 0));
+        // The queued pre-POST snapshot must not satisfy the wait.
+        s.write_all(&reaction_push(7, 42, 1, false)).unwrap();
+        let start = now();
+        harness::exchange(&mut s, 4, "NOTIREAD", loco::winqt::notiread(7, 42));
+        for id in [3, 5] {
+            // END_HEADERS | END_STREAM on HEADERS: no body or DATA frame.
+            let block = frame(&mut *h, 1, 5, id);
+            if id == 3 {
+                assert!((start..=now()).any(|t| block == reaction_headers(Some(t))));
+            } else {
+                assert_eq!(block, reaction_headers(None));
+            }
+            let body = br#"{"status":0}"#;
+            send(&mut *h, 1, 4, id, &[0x88]);
+            send(&mut *h, 0, 1, id, body);
+            credit(&mut h, 0, body.len());
+            if id == 3 {
+                s.write_all(&reaction_push(8, 42, 2, true)).unwrap();
+                s.write_all(&reaction_push(7, 41, 3, true)).unwrap();
+            }
+            s.write_all(&reaction_push(7, 42, id.into(), id == 3)).unwrap();
+            s.flush().unwrap();
+        }
+        // No ACTION, WRITE or second room open.
+        harness::exchange(&mut s, 5, "PING", loco::winqt::ping());
+    }
+
+    fn check<S: TimedStream>(self, session: &mut Session<S>, _: Document) {
+        let added = session.add_reaction(7, 42, ITEM).unwrap();
+        assert!(matches!(added, Some(Push::Reactions { revision: 3, reactions, .. })
+            if reactions.len() == 1 && reactions[0].item == ITEM));
+        let removed = session.remove_reaction(7, 42, ITEM).unwrap();
+        assert!(matches!(removed, Some(Push::Reactions { revision: 5, reactions, .. }) if reactions.is_empty()));
+        let cached = session.sync_state().recent_logs.reactions(7, 42).unwrap();
+        assert_eq!(cached.revision, 5);
+        assert_eq!(cached.mine, Some(vec![]));
+        for expected in [(7, 42, 1), (8, 42, 2), (7, 41, 3)] {
+            let Some(Push::Reactions { chat_id, log_id, revision, .. }) = session.next_event(Duration::ZERO).unwrap()
+                else { panic!("lost queued push") };
+            assert_eq!((chat_id, log_id, revision), expected);
+        }
+        assert_eq!(session.next_event(Duration::ZERO), Ok(None));
+        assert_eq!(session.add_reaction(7, 42, ITEM), Err(loco::Error::RateLimited));
+        assert_eq!(session.send_text(7, "blocked"), Err(loco::Error::RateLimited));
+        session.send_request("PING", loco::winqt::ping()).unwrap();
+    }
+}
+
+#[test]
+fn reaction_posts_reuse_zert_connection_and_take_only_matching_snapshots() {
+    let mut cfg = config();
+    cfg.pilsner_zert = true;
+    cfg.write_limits.min_interval = Duration::ZERO;
+    cfg.write_limits.per_minute = 2;
+    let log = Document::new().push("chatId", Value::Int64(7)).push("logId", Value::Int64(42))
+        .push("type", Value::Int32(1));
+    cfg.sync_state.recent_logs.remember(loco::winqt::ChatLog::parse(&log).unwrap());
+    let (client, [server]) = http::fixture([PILSNER]);
+    cfg.set_media_client(client);
+    let case = Reactions(std::sync::Arc::new(std::sync::Mutex::new(server)));
+    run_session(cfg, case.clone());
+    http::shutdown(&mut *case.0.lock().unwrap());
+}
+
+#[test]
+fn reaction_guards_and_response_errors_do_not_retry_or_require_a_push() {
+    use loco::Error;
+
+    #[derive(Clone)]
+    struct Guards;
+
+    impl Scenario for Guards {
+        fn serve<S: Read + Write>(self, mut s: StreamOwned<ServerConnection, S>) {
+            request(&mut s, 2, "LOGINLIST");
+            s.write_all(&harness::frame(2, "LOGINLIST", status(0))).unwrap();
+            harness::exchange(&mut s, 3, "CHATONROOM", loco::winqt::chatonroom(7, 0));
+            harness::exchange(&mut s, 4, "NOTIREAD", loco::winqt::notiread(7, 42));
+            harness::exchange(&mut s, 5, "PING", loco::winqt::ping());
+        }
+
+        fn check<S: TimedStream>(self, session: &mut Session<S>, _: Document) {
+            for item in ["", "123", "_1", "1_", "1__2", "a_2", "1_２", "1_2&x", "1_2\n"] {
+                assert_eq!(session.add_reaction(7, 42, item), Err(Error::Malformed("reaction item")));
+                assert_eq!(session.remove_reaction(7, 42, item), Err(Error::Malformed("reaction item")));
+            }
+            assert_eq!(session.add_reaction(8, 42, ITEM), Err(Error::Kicked));
+            assert_eq!(session.remove_reaction(8, 42, ITEM), Err(Error::Kicked));
+            assert_eq!(session.add_reaction(9, 42, ITEM), Err(Error::Malformed("unknown chat")));
+            assert_eq!(session.add_reaction(7, 0, ITEM), Err(Error::Malformed("reaction target")));
+            assert_eq!(session.add_reaction(7, 42, ITEM), Err(Error::Status(-17)));
+            assert_eq!(session.remove_reaction(7, 42, ITEM), Err(Error::HttpStatus(403)));
+            assert_eq!(session.add_reaction(7, 42, ITEM), Err(Error::MissingStatus));
+            assert_eq!(session.remove_reaction(7, 42, ITEM), Err(Error::Malformed("reaction response")));
+            assert_eq!(session.add_reaction(7, 42, "1200509_037"), Ok(None));
+            session.send_request("PING", loco::winqt::ping()).unwrap();
+            // The LOCO peer closes after PING. The POST still has an independent acknowledgement.
+            assert_eq!(session.remove_reaction(7, 42, "1200509_037"), Ok(None));
+            assert!(matches!(session.add_reaction(7, 42, ITEM), Err(Error::SessionEnded(_))));
+        }
+    }
+
+    let mut cfg = config();
+    cfg.sync_state.rooms.entry(8).or_default().read_only = true;
+    cfg.sync_state.last_log_id.insert(7, 42);
+    cfg.write_limits.min_interval = Duration::ZERO;
+    let responses = [
+        (200, r#"{"status":-17}"#), (403, r#"{"status":0}"#),
+        (200, r#"{"status":"0"}"#), (200, "bad JSON"),
+        (200, r#"{"status":0}"#), (200, r#"{"status":0}"#),
+    ];
+    cfg.write_limits.per_minute = responses.len();
+    let mut replies = responses.into_iter();
+    cfg.media_transport = Box::new(move |_| {
+        let (status, body) = replies.next().expect("unexpected POST");
+        Ok(loco::http::Response { status, headers: vec![], body: body.into() })
+    });
+    run_session(cfg, Guards);
+}

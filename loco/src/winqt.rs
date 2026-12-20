@@ -32,7 +32,7 @@ pub(crate) use forward::validate_forward_type;
 pub use media::{mship, ship, ship_photo, writemedia_file, writemedia_photo, writemedia_photos, MediaInfo, UploadedPhoto};
 pub use meta::{Bot, BotUser, ChatMeta, MyReaction, Reaction, VoiceRoomMeta};
 pub use openchat::*;
-pub use reaction::{pilsner_headers, reaction_add, reaction_remove, ReactionRequest};
+pub use reaction::{pilsner_headers, reaction_add, reaction_remove, validate_reaction_item, ReactionRequest};
 pub use readstate::{syncmsg, ChatOnRoomReply, SyncMsgReply};
 pub use reply::{write_reply, Reply, ReplySource};
 

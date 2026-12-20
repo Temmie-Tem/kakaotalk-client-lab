@@ -12,7 +12,7 @@ use loco::bson::Value;
 use loco::profile::WIN_QT;
 use loco::session::{Session, SessionConfig, SyncState};
 use loco::transport::{TimedStream, TransportConfig};
-use loco::winqt::{display_text, display_url, validate_text, CallKind, EmoticonSpec, Push};
+use loco::winqt::{display_text, display_url, validate_reaction_item, validate_text, CallKind, EmoticonSpec, Push};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -31,6 +31,7 @@ enum Action {
     Forward(i64, i64, i64),
     Edit(i64, i64, String),
     Delete(i64, i64),
+    Reaction { chat: i64, log: i64, item: String, add: bool },
     Emoticon(i64, String, Option<String>),
 }
 
@@ -89,6 +90,12 @@ fn parse_mode(args: &[String], configured_chat: impl FnOnce() -> Result<i64>) ->
         [flag, chat, log] if flag == "--delete" => {
             Action::Delete(chat_id(chat)?, log_id(log)?)
         }
+        [flag, chat, log, item] if flag == "--react" || flag == "--unreact" => {
+            validate_reaction_item(item)?;
+            Action::Reaction {
+                chat: chat_id(chat)?, log: log_id(log)?, item: item.clone(), add: flag == "--react",
+            }
+        }
         [flag, from, log, to] if flag == "--forward" => {
             Action::Forward(chat_id(from)?, log_id(log)?, chat_id(to)?)
         }
@@ -109,8 +116,10 @@ const USAGE: &str = concat!(
     "Actions: --send <chat_id> <text> | ",
     "--reply <chat_id> <log_id> <text> | --forward <from_chat_id> <log_id> <to_chat_id> | ",
     "--edit <chat_id> <log_id> <text> | --delete <chat_id> <log_id> | ",
+    "--react <chat_id> <log_id> <item> | --unreact <chat_id> <log_id> <item> | ",
     "--send-photo <path> [--send-photo <path> ...] | --send-file <path> | ",
     "--emoticon <chat_id> <path> [text]\n",
+    "Reaction items use digits_digits. Observed items include 1200509_029 사랑 and 1200509_037 체크.\n",
     "Media sends require KAKAOLAB_CHAT_ID. Share text (1) or photos (2). Edit or delete only your own cached messages. ",
     "Send only owned 360x360 type-20 emoticons. Large emoticons are receive-only.\n",
     "Experimental, independent and off by default (after LOGINLIST):\n",
@@ -170,6 +179,15 @@ fn run<S: TimedStream>(session: &mut Session<S>, mode: Mode, path: &Path, user: 
             session.delete(chat, log)?;
             println!("DELETEMSG chat_id={chat} log_id={log}");
         }
+        Action::Reaction { chat, log, item, add } => {
+            let snapshot = if add {
+                session.add_reaction(chat, log, &item)?
+            } else {
+                session.remove_reaction(chat, log, &item)?
+            };
+            println!("PILSNER rx/do HTTP 200 status=0");
+            if let Some(push) = snapshot { show_reaction(push); }
+        }
         Action::Forward(from, log, to) => {
             let source = session.forward_source(from, log).cloned().ok_or_else(|| {
                 format!("no log {log} in the recent cache for chat {from}")
@@ -185,6 +203,17 @@ fn run<S: TimedStream>(session: &mut Session<S>, mode: Mode, path: &Path, user: 
         }
     }
     Ok(())
+}
+
+fn show_reaction(push: Push) {
+    if let Push::Reactions { chat_id, log_id, revision, reactions, mine, .. } = push {
+        let labels = reactions.iter().map(|rx| {
+            let label = display_text(rx.alt.as_deref().unwrap_or(&rx.item));
+            format!("{} ×{}", label.escape_debug(), rx.count)
+        }).collect::<Vec<_>>();
+        let own = mine.map_or(String::new(), |items| format!(" mine={}", items.len()));
+        println!("[reaction] chat_id={chat_id} log_id={log_id} r{revision} [{}]{own}", labels.join(", "));
+    }
 }
 
 fn show_pilsner(frame: loco::winqt::PilsnerFrame) {
@@ -280,14 +309,7 @@ fn listen<S: TimedStream>(
                 println!("[profile] chat_id={} {} ({})", profile.chat_id,
                     display_text(&user.nickname).escape_debug(), user.user_id);
             }
-            Some(Push::Reactions { chat_id, log_id, revision, reactions, mine, .. }) => {
-                let labels = reactions.iter().map(|rx| {
-                    let label = display_text(rx.alt.as_deref().unwrap_or(&rx.item));
-                    format!("{} ×{}", label.escape_debug(), rx.count)
-                }).collect::<Vec<_>>();
-                let own = mine.map_or(String::new(), |items| format!(" mine={}", items.len()));
-                println!("[reaction] chat_id={chat_id} log_id={log_id} r{revision} [{}]{own}", labels.join(", "));
-            }
+            Some(push @ Push::Reactions { .. }) => show_reaction(push),
             Some(Push::Bots { chat_id, bots, revision, .. }) => {
                 println!("[bots] chat_id={chat_id} r{revision} count={}", bots.len());
             }
@@ -448,6 +470,8 @@ mod tests {
             &["--reply", "7", "8", "answer"],
             &["--edit", "7", "8", "new"],
             &["--delete", "7", "8"],
+            &["--react", "7", "8", "1200509_029"],
+            &["--unreact", "7", "8", "1200509_037"],
             &["--forward", "7", "8", "9"],
             &["--emoticon", "7", "sticker"],
             &["--emoticon", "7", "sticker", "caption"],
@@ -484,6 +508,9 @@ mod tests {
             &["--send", "7", "hi", "--wait", "1"],
             &["--wait", "1", "--send-photo", "a", "--send-file", "f"],
             &["--wait", "1", "--send", "7", "hi", "--delete", "7", "8"],
+            &["--react", "7", "8", "1200509_029", "--unreact", "7", "8", "1200509_029"],
+            &["--react", "7", "8", "1200509_"],
+            &["--unreact", "7", "8", "1200509_037&add=1"],
         ] {
             assert!(parse(args).is_err(), "{args:?}");
         }

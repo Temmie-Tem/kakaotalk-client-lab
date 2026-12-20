@@ -6,6 +6,15 @@ use serde_json::json;
 
 pub(crate) const PILSNER: &str = "talk-pilsner.kakao.com";
 
+/// Mini-emoticon IDs have two nonempty ASCII decimal components, e.g. 1200509_029.
+pub fn validate_reaction_item(item: &str) -> Result<()> {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    match item.split_once('_') {
+        Some((pack, index)) if digits(pack) && digits(index) => Ok(()),
+        _ => Err(Error::Malformed("reaction item")),
+    }
+}
+
 /// Supply the combined access_token-duuid value. Never log these headers.
 pub fn pilsner_headers(
     profile: &ClientProfile,
