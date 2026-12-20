@@ -457,6 +457,29 @@
 
 [추정] 수신 전용 `Card`는 버튼마다 `LPC`를 우선하고 없으면 `LMO`를 선택한다. 링크는 열지 않는다. 알 수 없는 키와 null은 무시하며, 첨부를 해석할 수 없어도 본문을 요약으로 사용한다. 일반 카드는 제목이 없으면 요약을 표시하고 버튼 수를 덧붙인다. 선물은 17절을 따른다. `P.A`는 뷰에서 제외하고 `ChatLog`의 Debug 출력에서는 첨부 전체를 가린다. 카드 발신은 지원하지 않는다.
 
+### 15.1 카드 첨부와 서명(2026-12-21)
+
+[관찰] 공식 PC 앱에 로그인한 계정 하나에서 `pc/mitm/card_schema.py`로 채팅 로그 892건의 스키마만 조사했다. 값은 저장하지 않았다. 메시지 유형 22종, 카드 템플릿 10종을 확인했다. 방 유형은 `DirectChat`, `MultiChat`, `OD`, `OM`, `PlusChat`, `MemoChat`(나와의 채팅)이었다.
+
+| 유형 | 경로 | 관찰한 키와 값의 형식 |
+|---|---|---|
+| 71 | `P` | `A, AD, ADULT, AI, BC, DID, FW, KV, LOCK, ME, PC, RF, SDID, SE, SIC, SID, SL, SNM, TP, VA, VENDOR, VI, VM, VW`. `TP`는 `Feed`, `List`, `Carousel` |
+| 71 | `C` | `TI, HD, IMT, THL, THC, BUL, BUT, CIL, ITL, CTA, CTP, RK, LISTLAYOUT` |
+| 71 | 최상위 `K` | 일부 카카오링크 카드에 `K{ai,ti}`가 있고 둘 다 숫자 다섯 자리의 문자열 |
+| 72 알림톡 형식의 비즈니스 메시지 | 최상위 | `C, P, ka`. `ka`는 5자 문자열 |
+| 72 | `P` | `TP="basic"`, `ADULT, AI, ALMH{T,BGC,TC}, DID, L, ME, PC, SDID, SE, SID, VENDOR`. `ALMH`는 머리말 문구와 색상, `VA`·`VI`는 `"11.0.0"`, `VM`·`VW`는 `"25.6.0"` |
+| 72 | `C` | `BUL(BU{HL,SR,T,TP}, L{LAA,LAT,LMO,LPC})`, `THC`, `THL[]{TH{H,SC,THU,W}}`, `TI{FT,TD{D,T}}` |
+
+[관찰] 71번 25건 모두 `P.A{version,code,createdAt}`이 있었다. `code`는 모두 32바이트를 Base64로 인코딩한 44자 문자열이었다. `version`은 오래된 두 건이 1, 나머지는 3이었다. 100번 `kakaomap`에도 `P.A`가 있었고 `version`은 2자 문자열이었다. 100번 `talk_vote`와 72번에는 `P.A`가 없었다.
+
+[추정] `K.ai`와 `K.ti`는 각각 카카오링크 앱 ID와 템플릿 ID로 보인다. 71번의 `P.A.code`는 길이로 보아 HMAC-SHA256 계열일 수 있다.
+
+### 15.2 직접 작성한 카드 발신(2026-12-21)
+
+[관찰] 자체 클라이언트에서 본인 1:1 방에 중립적인 내용의 `Feed` 카드로 `WRITE type=71`을 한 번 보냈다. 첨부는 `P{TP,ME,SNM,FW,AD}`, `C{TI{TD{T,D}}}`로 구성했고 `P.A`와 `K`는 없었다. 서버는 `status=-500`, `errMsg="공유 할 수 없는 메시지 입니다."`로 거절했다. README의 연구 범위에 따라 서명 위조나 추가 발신은 시도하지 않았다.
+
+[추정] 서버가 카드 첨부를 검증해 과거 LOCO 봇이 보내던 임의 작성 카드를 더는 허용하지 않는 것으로 보인다. `P.A` 서명 검증이 유력하나 이 한 건으로 거절 원인을 특정할 수 없다.
+
 ## 16. 수정·모두에게서 삭제와 GETMSGS
 
 ### 16.1 발신과 수신
@@ -487,19 +510,27 @@
 
 ## 17. 수신 첨부와 선물 카드
 
-[관찰] 아래 표는 `chatLog.attachment` JSON 기준이다. 근거 경로는 `loco/vectors/` 아래 파일과 주석 키다.
+[관찰] 아래 표는 `chatLog.attachment` JSON과 로그 유형 기준이다. 근거는 `loco/vectors/` 아래 파일과 주석 키 또는 15.1절의 스키마 조사다.
 
 | 유형 | 수신 내용 | 근거 |
 |---|---|---|
 | 1 링크·미니 | 링크는 `urls[]`만 있고 미리보기는 없다. `emojis.total_len`은 본문의 UTF-16 길이, `total_item`은 출현 횟수다. `items[]`의 `id`별로 자리표시자 길이 `len`과 1부터 세는 출현 순번 배열 `at`가 있다. | `winqt_types_received.json` notes.link, notes.mini_emoticon |
+| 1 텍스트 | 본문 내 이모티콘 위치를 담은 `emojis{items[]{id,at[],len},total_item,total_len}`과 불리언 `richList`가 있을 수 있다. | 15.1절 스키마 조사 |
 | 1·2 공유 | 최상위 `f=true`로 표시한다. 사진(2)은 `k, url, thumbnailUrl, expire, rsc, hfac, rt`를 담는다. | `winqt_forward.json` notes.forward, notes.forward_photo |
 | 3 동영상 | 일반본 `tk,url,s,w,h,d,cs`와 고화질본 `tkh,urlh,sh,wh,hh,dh,csh`가 함께 왔다. 길이는 초 단위다. | `winqt_types_received.json` notes.video |
 | 5 음성 | `k`는 m4a, `d`는 밀리초(표본 1536), `s`는 바이트다. 수신 직후 GETTRAILER를 보냈다. | `winqt_types_received.json` notes.audio |
 | 4 연락처·18 파일 | 두 유형 모두 `k,name,url,expire,rsc,hfac,rt`가 있다. 연락처는 vcard, 파일은 `size,s,cs`(SHA-1 40자리)가 추가됐다. 두 건 모두 자동으로 받지 않았다. | `winqt_types_received.json` notes.contact, notes.file |
 | 17 프로필 | `userId,nickName,statusMessage,profileImageUrl,fullProfileImageUrl`과 민감한 `accessPermit`이 있다. | `winqt_types_received.json` notes.profile |
+| 26 답장 | `src_spoilers` 배열이 있을 수 있다. | 15.1절 스키마 조사 |
 | 27 묶음 사진 | `kl,hl,wl,mtl,sl,cmtl,imageUrls,thumbnailUrls,thumbnailHeights,thumbnailWidths,rscl,hfacl,rtl`의 같은 인덱스가 사진 한 장이다. `expire,ctMeta`는 공통이다. | `winqt_types_received.json` notes.multiphoto |
 | 100 지도 | `TID=kakaomap2` 표본은 `C.TXT-t1.txt`에 주소, `C.Button.buttons[].link`에 `SCHA,SCHI,WEBMO,WEBPC`를 담았다. `L`은 배치 트리다. | `winqt_types_received.json` notes.location |
 | 71 선물 | `P.SID=gift`, `P.FW=false`다. `C.HD.TD.T`는 머리말, `C.IMT.TD.T/D`는 상품명·브랜드, `C.IMT.THU`는 상품 이미지다. `C.BUL[].BU.SR=receiver`는 수신자 전용이다. | `winqt_cards.json` notes.gift, notes.card_fields_seen |
+| 71 카드 | `P.TP`는 `Feed`·`List`·`Carousel`이다. 25건 모두 `P.A`가 있었다. | 15.1절 스키마 조사 |
+| 72 알림톡 형식 | 최상위 키는 `C, P, ka`다. `P.TP="basic"`이고 `P.A`는 없었다. | 15.1절 스키마 조사 |
+| 96 톡캘린더 일정 | `scheduleId, title, eventAt, alarmAt, subtype, version{and,ios,mac,win}, os[]{t,tt,loc,stAt,edAt,alAt,dr,url}` | 15.1절 스키마 조사 |
+| 16385·16386·16409 | 기존 16385 외에 `16386 = 0x4000 + 2`(사진), `16409 = 0x4000 + 25`도 확인했다. 두 유형의 로그에는 `lastFeedId`가 추가로 있었다. | 15.1절 스키마 조사 |
+
+[추정] `0x4000`은 삭제되거나 가려진 로그를 표시하고 하위 비트는 원래 메시지 유형을 나타낸다.
 
 [추정] 표시할 때 묶음 사진은 존재하는 배열 중 가장 짧은 길이까지만 묶고 길이 차이를 알린다. 지도는 플랫폼별 첫 링크를 보존한다. URL은 호스트와 경로만 표시하고 선물 식별자와 프로필 허용값은 출력하지 않는다(`winqt_types_received.json` notes.multiphoto, notes.location, notes.profile, `winqt_cards.json` notes.gift).
 

@@ -63,6 +63,7 @@ M은 서버가 알려 준 최신 위치와 앱이 저장을 마친 위치를 따
 
 ### 미디어와 메시지 유형
 
+- **[관찰]** 2026-12-21 자체 클라이언트에서 `P.A`와 `K` 없이 직접 작성해 보낸 71번 `Feed` 카드 한 건은 `status=-500`으로 거절됐다(`spec/LOCO.ko.md` §15.2).
 - **[관찰]** 휴대전화에서 보낸 링크·미니(1), 영상(3), 연락처(4), 음성(5), 프로필(17), 파일(18), 묶음 사진(27), 지도(100)와 선물 카드(71)의 수신 첨부를 확인했다(`loco/vectors/winqt_types_received.json` notes, `loco/vectors/winqt_cards.json` notes.gift, `spec/LOCO.ko.md` §17). 단건 사진 공유 후 GETTRAILER도 확인했다(`loco/vectors/winqt_forward.json` notes.pc_forward_send).
 - **[관찰]** PC 묶음 사진은 MSHIP, 파일은 SHIP이었고 두 건 모두 `rd=true` 뒤 HTTP 업로드 → WRITEMEDIA → NOTIREAD였다. 묶음 사진은 사진별 GETTRAILER가 이어졌다. 파일 공지는 talkboard HTTP와 FEED 29 → CHGMOMETAS까지 확인했다(`loco/vectors/winqt_media_send.json` notes.mship, notes.file_send, notes.notice_push, http.notice_file).
 - **[관찰]** 단건 사진은 SHIP 2 → prepare·업로드 → WRITEMEDIA 2의 `photo` 문서까지 메모로 확인했다. 전체 LOCO 프레임은 없다. 사진 3건과 파일 1건의 HTTP 응답에서 `hfac=uploadKey` 연결을 확인했다(`loco/vectors/winqt_upload.json` notes.single_photo, notes.writemedia_link).
