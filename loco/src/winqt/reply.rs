@@ -25,7 +25,7 @@ fn preview(log: &ChatLog) -> &str {
 impl ReplySource {
     pub fn from_log(log: &ChatLog) -> Result<Self> {
         // A voice-call message contains private signaling data, not preview text.
-        if log.log_id <= 0 || log.author_id <= 0 || matches!(log.kind, 0 | 51) || log.is_deleted() {
+        if log.log_id <= 0 || log.author_id <= 0 || matches!(log.kind, 0 | 51 | 52) || log.is_deleted() {
             return Err(Error::Malformed("reply source"));
         }
         Ok(Self {

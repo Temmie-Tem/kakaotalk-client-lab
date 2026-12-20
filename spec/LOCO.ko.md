@@ -587,6 +587,24 @@
 - [관찰] PC는 talk-pilsner GET `/emoticon/chat/rx/log-extras?chatId&logIds&linkId`로 로그별 `extra.myRx,revision`을 조회했다. GET `/messaging/chats/{chatId}/chat-log/meta`와 그 하위 `/sync-meta?cur&max&cnt`는 `content[]`에 `logId,type,chatId,content,revision,linkId`를 담고 `last,size`를 반환했다(`winqt_openchat2.json` http.rx_log_extras, http.chat_log_meta).
 - [관찰] PC의 talk-pilsner POST `/s2event/publish`는 `common.action=client_log_talk_pc`, `from,props`를 전송했고 응답에는 `status=200,result.successCount`가 있었다. 사용 통계 전송은 기록만 했고 구현하지 않았다(`winqt_openchat2.json` http.telemetry).
 
+### 24.4 방장 위임과 설정 변경
+
+- [관찰] 모바일에서 방장을 바꾸자 PC는 SYNCLINKUP `{ol}` 두 건(이전 방장)과 SYNCMEMT `{chatLog,li,c,mids,mts,pvs,otk}`를 차례로 받았다. `feedType=15`의 `newHost,prevHost`는 각각 `userId,nickName`을 담았다. `mids=[새 방장,이전 방장]`과 `mts=[1,2]`를 같은 위치끼리 짝짓는다. 직후 INFOLINK `{lis:[li:i32]}` 한 번으로 받은 `ols[].olu`는 새 방장이었고 일반 멤버에게는 `pc`가 없었다(`winqt_openchat3.json` notes.host_transfer).
+- [관찰] SYNCMEMT는 SETMEMTYPE에 대응하는 푸시다. 부방장 지정은 `feedType=11, mts=[4]`, 해제는 `12, [2]`였다. 모바일 UI는 방장 변경 후 24시간 이내 재변경을 막았다. PC에서 해당 요청이나 상태 코드는 확인할 수 없었다(`winqt_openchat3.json` notes.syncmemt, notes.host_cooldown).
+- [관찰] LNKUPDATED의 `ol`에 방 이름 `ln`, 소개 `desc`, 선택 필드 `omt.tags[]`의 `{t:1,c:문구}`가 왔다. `ml`은 INFOLINK·LNKUPDATED에서 빠지고 JOININFO에서는 보였다. 운영진 전용 발언을 켰을 때 FEED의 `feedType=27,eventType=2,authorId=0,li=null`도 관찰했다(`winqt_openchat3.json` notes.lnkupdated, notes.join_kicked).
+
+### 24.5 내보내기·재입장·나가기
+
+- [관찰] 내보내진 본인은 KICKED `{chatId,chatLog}`를 받았다. `feedType=6`의 `member`가 본인이며 `li,status`는 없다. PC는 즉시 응답을 보내지 않고 입력을 막았다(`winqt_openchat3.json` notes.kicked).
+- [관찰] 웹 초대 코드 조회는 JOININFO `{ei:코드,params:"l=<코드>&r=EW"}`였다. 내보내기 상태에서는 `-810`, 해제 후에는 `ol,mcnt,rt,rc,uechk,category`가 왔다. 이전 방의 CHATONROOM은 `-815`(멤버 아님)였고 재시작 후 재참여 확인 시 JOINLINK `{li}`를 보냈다(`winqt_openchat3.json` notes.join_kicked, notes.stale_room).
+- [관찰] 공식 PC 클라이언트는 방을 만든 사람이 방장 권한을 넘긴 뒤에도 나가기를 누르자 DELETELINK `{li}`를 두 번 보냈다. 매번 `-805`(방장만 삭제 후 나가기 가능)를 받고 INFOLINK로 다시 조회했다. 구현은 현재 본인 등급 `mt/lmt=1`일 때만 삭제 요청을 만들고 전송한다. 일반 멤버 나가기 명령은 미관찰이다(`winqt_openchat3.json` notes.leave_bug).
+- [관찰] 약 30분 동안 입장 관련 요청 약 5건 후 JOINLINK가 `-336`(참여 제한)을 반환했다. 이 표본으로 제한 기준을 정할 수 없다. 구현은 `errMsg,errUrl,errUrlLabel`을 보존하고 JOININFO·JOINLINK를 자동 재시도하지 않는다(`winqt_openchat3.json` notes.rate_limit).
+
+### 24.6 보이스룸과 카드 표시
+
+- [관찰] CHGMETA `meta.type=16`의 `content`에는 `liveon,title,startTime,updateTime,callId,blind` 등이, 17에는 `count`가 왔다. 종료 시 인원은 0, `liveon`은 false였다. MSG 52의 본문과 첨부에는 `vr_invite` 또는 `vr_bye`, 문자열 `callId`와 `duration`이 있다. 화면에만 표시한다(`winqt_openchat3.json` notes.voice_room).
+- [관찰] 사다리 게임은 MSG 71의 `P.SID=talk_minigame`, `C.BUL[].BU.T="사다리 타기"`로 표시한다. OM 사진은 MSG 2에 `pushAlert=false`, `chatLog.msgId=0`이 왔다. 1:1 투표 마감 알림은 MSG 100의 `TID=votealert_txt_01`, `P.SID=talk_vote`, `P.ME`와 `C.Button.buttons[]`를 쓴다(`winqt_openchat3.json` notes.minigame, notes.photo_open, notes.poll_reminder).
+
 ## 25. 미확인 사항
 
 - [관찰] `X-VC`의 생성 방식과 다른 빌드·설치·계정에서의 변화는 기록에 없다.

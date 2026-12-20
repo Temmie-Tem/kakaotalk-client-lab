@@ -11,7 +11,7 @@ pub struct ReactionRequest {
     pub body: &'static [u8],
 }
 
-fn encode(value: &str) -> String {
+pub(super) fn encode(value: &str) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut out = String::new();
     for b in value.bytes() {

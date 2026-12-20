@@ -167,6 +167,8 @@ fn run(session: &mut Session, mode: Mode, path: &Path, user: i64) -> Result<()> 
                     println!("{shared}MSG chat_id={} author_id={} type={} {}",
                         msg.chat_id, msg.chat_log.author_id, msg.chat_log.kind,
                         attachment.summary().escape_debug());
+                } else if msg.chat_log.kind == 52 {
+                    println!("[보이스룸] chat_id={}", msg.chat_id);
                 } else if let Some(reply) = msg.chat_log.reply() {
                     println!(
                         "{shared}MSG chat_id={} reply to {}: {}",
@@ -185,6 +187,24 @@ fn run(session: &mut Session, mode: Mode, path: &Path, user: i64) -> Result<()> 
                         println!("MSG chat_id={} log_id={} (관리자가 가린 메시지)",
                             feed.chat_log.chat_id, info.log_id);
                     }
+                }
+            }
+            Some(Push::SyncLinkUp(link) | Push::LinkUpdated(link)) => {
+                println!("[link] li={} name={:?} desc={:?}", link.link_id,
+                    display_text(&link.name), display_text(link.description.as_deref().unwrap_or_default()));
+            }
+            Some(Push::SyncMemType(change)) => show_members(session.sync_state(), "[role]", change.feed),
+            Some(Push::Kicked(feed)) => show_members(session.sync_state(), "[kicked]", feed),
+            Some(Push::StaffOnlyTalk { chat_id, event_type, .. }) => {
+                println!("[staff-only talk] chat_id={chat_id} event={event_type}");
+            }
+            Some(Push::VoiceRoom { chat_id, meta, .. }) => {
+                use loco::winqt::VoiceRoomMeta;
+                match meta {
+                    VoiceRoomMeta::State { liveon, title, .. } => {
+                        println!("[보이스룸] chat_id={chat_id} live={liveon} {:?}", display_text(&title));
+                    }
+                    VoiceRoomMeta::Count(n) => println!("[보이스룸] chat_id={chat_id} count={n}"),
                 }
             }
             Some(Push::SyncLinkPf(profile)) => {
@@ -225,7 +245,7 @@ fn run(session: &mut Session, mode: Mode, path: &Path, user: i64) -> Result<()> 
                 let log = edit.modified_chat_log;
                 if session.sync_state().is_hidden(log.chat_id, log.log_id) {
                     println!("(관리자가 가린 메시지)");
-                } else if edit.feed.feed_type == 25 && log.kind != 51 {
+                } else if edit.feed.feed_type == 25 && !matches!(log.kind, 51 | 52) {
                     println!("[edited r{}] {}", log.revision, display_text(&log.message).escape_debug());
                 }
             }

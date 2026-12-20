@@ -72,7 +72,7 @@ impl std::fmt::Debug for RecentLogs {
 impl RecentLogs {
     /// Use the same filtering and eviction on reload as for incoming logs.
     pub fn remember(&mut self, mut log: ChatLog) {
-        if log.kind == 51 || log.chat_id <= 0 || log.log_id <= 0 {
+        if matches!(log.kind, 51 | 52) || log.chat_id <= 0 || log.log_id <= 0 {
             return;
         }
         let logs = self.0.entry(log.chat_id).or_default();

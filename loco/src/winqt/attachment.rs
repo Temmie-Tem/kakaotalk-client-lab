@@ -34,6 +34,15 @@ pub enum Attachment {
     Profile(Profile),
     Layout(Layout),
     Card(Card),
+    VoiceRoom { event: VoiceRoomEvent, call_id: String, duration: u64 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+pub enum VoiceRoomEvent {
+    #[serde(rename = "vr_invite")]
+    Invite,
+    #[serde(rename = "vr_bye")]
+    Bye,
 }
 
 /// Positions count occurrences starting at one. Length excludes the @ and space.
@@ -252,7 +261,7 @@ impl Layout {
             title = title.or_else(|| string(&component["txt"]).filter(|s| !s.trim().is_empty()));
             let buttons = component["buttons"].as_array().into_iter().flatten();
             for item in std::iter::once(component).chain(buttons) {
-                for key in ["SCHA", "SCHI", "WEBMO", "WEBPC"] {
+                for key in ["SCHA", "SCHI", "WEBMO", "WEBPC", "SCHW", "SCHM"] {
                     if let Some(url) = item["link"][key].as_str().filter(|s| !s.is_empty()) {
                         links.entry(key.into()).or_insert_with(|| url.into());
                     }
@@ -265,6 +274,8 @@ impl Layout {
             .then(|| Poll::parse(c));
         if poll.is_some() {
             title = string(&c["hd"]["txt"]);
+        } else if template.as_deref() == Some("votealert_txt_01") {
+            title = string(&v["P"]["ME"]).or_else(|| string(&c["desc"]["txt"]));
         }
         Self { template, title, links, poll }
     }
@@ -358,6 +369,14 @@ impl Attachment {
                 resource: Resource::parse(&v),
             },
             27 => Self::MultiPhoto(MultiPhoto::parse(&v)),
+            52 => {
+                let parse = |v: &Value| Some(Self::VoiceRoom {
+                    event: serde::Deserialize::deserialize(&v["type"]).ok()?,
+                    call_id: string(&v["callId"])?,
+                    duration: v["duration"].as_u64()?,
+                });
+                parse(&v).or_else(|| parse(&serde_json::from_str(message).ok()?))?
+            }
             71 => Self::Card(Card::from_value(&v, message)),
             100 => Self::Layout(Layout::parse(&v)),
             _ => return None,
@@ -405,9 +424,15 @@ impl Attachment {
                 if let Some(poll) = &l.poll {
                     return poll.summary(l.title.as_deref());
                 }
-                let tag = if l.template.as_deref() == Some("kakaomap2") { "지도" } else { "템플릿" };
+                let tag = match l.template.as_deref() {
+                    Some("kakaomap2") => "지도",
+                    Some("votealert_txt_01") => "투표 알림",
+                    _ => "템플릿",
+                };
                 label(tag, l.title.as_deref())
             }
+            Self::VoiceRoom { event: VoiceRoomEvent::Invite, .. } => "[보이스룸] 초대".into(),
+            Self::VoiceRoom { event: VoiceRoomEvent::Bye, duration, .. } => format!("[보이스룸] 종료 ({duration}s)"),
             Self::Card(card) => card.summary(),
         }
     }

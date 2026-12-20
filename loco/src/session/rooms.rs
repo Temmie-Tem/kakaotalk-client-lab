@@ -2,8 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::SyncState;
+use super::{Session, SyncState};
 use crate::bson::{Document, Value};
+use crate::transport::TimedStream;
 use crate::winqt::{self, optional_int, ChatLog, OpenLink, OpenMember, Push};
 use crate::{Error, Result};
 
@@ -21,6 +22,12 @@ pub struct RoomInfo {
     pub kind: Option<String>,
     pub link_id: Option<i64>,
     pub opt: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub otk: Option<i32>,
+    #[serde(default)]
+    pub read_only: bool,
+    #[serde(default)]
+    pub last_host_change: i64,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub members: BTreeMap<i64, CachedMember>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
@@ -33,17 +40,84 @@ pub struct CachedMember {
     pub active: bool,
     // Do not let a duplicate join or a history page roll back a newer nickname.
     pub last_log_id: i64,
+    // A nickname update may arrive before the role push for an earlier log.
+    #[serde(default)]
+    pub last_role_log_id: i64,
     // A lookup can still be in flight when the same ID leaves and rejoins.
     #[serde(default)]
     pub last_join_id: i64,
 }
 
+impl<S: TimedStream> Session<S> {
+    /// The active member in this OM room, independent of who created it.
+    pub fn own_role(&self, chat: i64) -> Option<i32> {
+        let room = self.state.rooms.get(&chat)?;
+        if room.read_only || room.kind.as_deref() != Some("OM") { return None; }
+        let member = room.members.get(&self.user_id)?;
+        member.active.then_some(member.profile.mt).flatten()
+    }
+
+    /// Guard construction too. A cached request must still pass the send-time check.
+    pub fn deletelink(&self, chat: i64) -> Result<Document> {
+        if self.own_role(chat) != Some(1) { return Err(Error::OnlyHostCanDelete); }
+        let li = self.state.wire_link(chat)?.ok_or(Error::OnlyHostCanDelete)?;
+        Ok(Document::new().push("li", Value::Int32(li)))
+    }
+
+    /// Hosts delete and leave. No member leave packet has been observed.
+    pub fn leave_open_chat(&mut self, chat: i64) -> Result<crate::Packet> {
+        if self.own_role(chat) != Some(1) { return Err(Error::MemberLeaveNotObserved); }
+        self.send_request("DELETELINK", self.deletelink(chat)?)
+    }
+
+    pub(super) fn delete_target(&self, body: &Document) -> Result<i64> {
+        let li = optional_int(body, "li")?.ok_or(Error::Malformed("li"))?;
+        let mut rooms = self.state.rooms.iter().filter(|(_, room)| room.link_id == Some(li));
+        let (&chat, _) = rooms.next().ok_or(Error::OnlyHostCanDelete)?;
+        if rooms.next().is_some() || *body != self.deletelink(chat)? {
+            return Err(Error::OnlyHostCanDelete);
+        }
+        Ok(chat)
+    }
+
+    pub(super) fn mark_read_only(&mut self, chat: i64) {
+        self.close_room(chat);
+        let room = self.state.rooms.entry(chat).or_default();
+        room.read_only = true;
+        let me = room.user(self.user_id);
+        me.active = false;
+        me.profile.mt = None;
+    }
+
+    pub(super) fn merge_infolink(&mut self, link: i64, packet: &crate::Packet) -> Result<()> {
+        let reply = winqt::InfoLinkReply::parse(&Document::decode(&packet.body)?)?;
+        let [ol] = reply.ols.as_slice() else { return Err(Error::Malformed("INFOLINK ols")) };
+        if ol.link_id != link { return Err(Error::Malformed("INFOLINK li")); }
+        self.state.link_update(ol);
+        Ok(())
+    }
+}
+
 impl RoomInfo {
+    fn apply_link(&mut self, link: &OpenLink) {
+        // [추정] Ignore snapshots older than the transfer, including late replies.
+        if self.otk.is_some_and(|old| old > link.otk) { return; }
+        self.otk = Some(link.otk);
+        for cached in self.members.values_mut() {
+            if cached.profile.mt == Some(1) && cached.profile.user_id != link.host.user_id {
+                cached.profile.mt = Some(2);
+            }
+        }
+        self.user(link.host.user_id).profile.mt = link.host.mt;
+        self.profile(link.host.clone());
+    }
+
     fn user(&mut self, user_id: i64) -> &mut CachedMember {
         self.members.entry(user_id).or_insert_with(|| CachedMember {
             profile: OpenMember { user_id, nickname: String::new(), mt: None, ptp: None, pli: None },
             active: true,
             last_log_id: 0,
+            last_role_log_id: 0,
             last_join_id: 0,
         })
     }
@@ -77,6 +151,36 @@ impl RoomInfo {
 }
 
 impl SyncState {
+    pub fn is_read_only(&self, chat: i64) -> bool {
+        self.rooms.get(&chat).is_some_and(|room| room.read_only)
+    }
+
+    pub(super) fn link_update(&mut self, link: &OpenLink) {
+        if link.link_type != 2 { return; }
+        for room in self.rooms.values_mut().filter(|room| room.link_id == Some(link.link_id)
+            && matches!(room.kind.as_deref(), None | Some("OM")))
+        {
+            room.kind = Some("OM".into());
+            room.apply_link(link);
+        }
+    }
+
+    /// Only a new live host-transfer push triggers a lookup. No lookups from history.
+    pub(super) fn sync_roles(&mut self, change: &winqt::SetMemTypeReply) -> Result<bool> {
+        let chat = change.feed.chat_log.chat_id;
+        if self.chat_kind(chat).is_some_and(|kind| kind != ChatKind::OpenMulti) {
+            return Err(Error::Malformed("SYNCMEMT room"));
+        }
+        self.observe_link(chat, change.link_id)?;
+        let room = self.rooms.entry(chat).or_default();
+        room.kind = Some("OM".into());
+        let log = change.feed.chat_log.log_id;
+        if change.feed.feed_type != 15 || log <= room.last_host_change { return Ok(false); }
+        room.last_host_change = log;
+        room.otk = room.otk.max(change.otk);
+        Ok(true)
+    }
+
     pub fn chat_kind(&self, chat: i64) -> Option<ChatKind> {
         Some(match self.rooms.get(&chat)?.kind.as_deref()? {
             "DirectChat" | "Direct" => ChatKind::Direct,
@@ -150,7 +254,12 @@ impl SyncState {
         self.observe_link(chat, reply.ol.link_id)?;
         let room = self.rooms.entry(chat).or_default();
         room.opt = reply.olu.opt.or(room.opt);
-        room.profile(reply.ol.host);
+        room.read_only = false;
+        let me = room.user(reply.olu.member.user_id);
+        me.active = true;
+        me.last_role_log_id = reply.chat_log.log_id;
+        me.last_log_id = me.last_log_id.max(reply.chat_log.log_id);
+        room.apply_link(&reply.ol);
         room.profile(reply.olu.member);
         self.advance(chat, reply.chat_log.log_id);
         self.recent_logs.remember(reply.chat_log);
@@ -185,7 +294,12 @@ impl SyncState {
             if !matches!(t.as_str(), "OM" | "OD") { room.members.clear(); }
             room.kind = Some(t.clone());
         }
-        room.link_id = link.or(room.link_id);
+        if let Some(id) = link {
+            if room.link_id.is_some_and(|old| old != id) {
+                return Err(Error::Malformed("open chat link"));
+            }
+            room.link_id = Some(id);
+        }
         if matches!(room.kind.as_deref(), Some("OM" | "OD")) {
             if let Some(token) = optional_int(doc, "o")?.and_then(|n| i32::try_from(n).ok()) {
                 self.room_tokens.insert(chat, token);
@@ -222,10 +336,10 @@ impl SyncState {
             self.room_info(chat, doc)?;
             if let Some(Value::Document(ol)) = reply.get("ol") {
                 let link = OpenLink::parse(ol)?;
+                self.observe_link(chat, link.link_id)?;
                 let room = self.rooms.entry(chat).or_default();
-                room.link_id = Some(link.link_id);
                 room.opt = link.host_opt.or(room.opt);
-                room.profile(link.host);
+                room.apply_link(&link);
             }
         }
         Ok(())
@@ -289,8 +403,9 @@ impl SyncState {
     pub(super) fn membership(&mut self, event: &Push, history: bool) -> Vec<i64> {
         let (feed, joining, leaving) = match event {
             Push::MemberJoined(f) => (f, true, false),
-            Push::MemberKicked(f) | Push::MemberLeft(f) => (f, false, true),
+            Push::Kicked(f) | Push::MemberKicked(f) | Push::MemberLeft(f) => (f, false, true),
             Push::MemberTypeChanged(f) => (f, false, false),
+            Push::SyncMemType(change) => (&change.feed, false, false),
             _ => return vec![],
         };
         let chat = feed.chat_log.chat_id;
@@ -302,7 +417,17 @@ impl SyncState {
         let mut lookups = Vec::new();
         for member in &feed.members {
             let cached = room.user(member.user_id);
+            // A history row has no parallel role arrays. A live push can fill
+            // them even when a newer chat message already updated the nickname.
+            if matches!(event, Push::SyncMemType(_)) {
+                if log <= cached.last_role_log_id { continue; }
+                cached.last_role_log_id = log;
+                cached.profile.mt = member.mt;
+            }
             if cached.last_log_id >= log { continue; }
+            if joining || leaving || member.mt.is_some() {
+                cached.last_role_log_id = log;
+            }
             if joining {
                 cached.last_join_id = log;
                 if !history { lookups.push(member.user_id); }

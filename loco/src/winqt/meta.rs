@@ -96,7 +96,31 @@ fn json(doc: &Document, key: &'static str) -> Result<Json> {
     serde_json::from_str(raw).map_err(|_| Error::Malformed(key))
 }
 
+/// Display fields only. Voice server addresses and URLs stay out of the event.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum VoiceRoomMeta {
+    State { liveon: bool, title: String, call_id: i64, start_time: i64, update_time: i64, blind: bool },
+    Count(u64),
+}
+
 impl Push {
+    pub(super) fn voice_room(body: &Document, meta: &Document, t: i64) -> Result<Self> {
+        let content = json(meta, "content")?;
+        let state = if t == 16 {
+            VoiceRoomMeta::State {
+                liveon: content["liveon"].as_bool().ok_or(Error::Malformed("liveon"))?,
+                title: content["title"].as_str().ok_or(Error::Malformed("title"))?.into(),
+                call_id: number(&content["callId"], "callId")?,
+                start_time: number(&content["startTime"], "startTime")?,
+                update_time: number(&content["updateTime"], "updateTime")?,
+                blind: content["blind"].as_bool().ok_or(Error::Malformed("blind"))?,
+            }
+        } else {
+            VoiceRoomMeta::Count(content["count"].as_u64().ok_or(Error::Malformed("count"))?)
+        };
+        Ok(Self::VoiceRoom { chat_id: int(body, "chatId")?, revision: int(meta, "revision")?, meta: state })
+    }
+
     pub(super) fn bots(body: &Document, meta: &Document) -> Result<Self> {
         let content = json(meta, "content")?;
         let bots = Vec::<Bot>::deserialize(&content["bots"]).map_err(|_| Error::Malformed("bots"))?;
@@ -162,7 +186,10 @@ impl Push {
             2 => return Ok(Self::MemberLeft(member_feed()?)),
             6 => return Ok(Self::MemberKicked(member_feed()?)),
             26 => return Ok(Self::Hidden(super::RewritesReply::from_feed(msg, &content)?)),
-            11 => return Ok(Self::MemberTypeChanged(member_feed()?)),
+            11 | 12 | 15 => return Ok(Self::MemberTypeChanged(member_feed()?)),
+            27 => return Ok(Self::StaffOnlyTalk {
+                chat_id, log_id, event_type: narrow(number(&content["eventType"], "eventType")?, "eventType")?,
+            }),
             _ => (),
         }
         if let (23, Some(event @ (1 | 2))) = (feed_type, content["eventType"].as_i64()) {

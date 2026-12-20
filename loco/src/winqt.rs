@@ -17,7 +17,7 @@ pub mod token;
 
 pub use attachment::{
     display_text, display_url, Attachment, Layout, Mention, MiniEmoji, MiniEmojis, MultiPhoto, Photo,
-    Poll, Profile, Rendition, Resource,
+    Poll, Profile, Rendition, Resource, VoiceRoomEvent,
 };
 pub use call::{CallEvent, CallKind};
 pub use card::{Card, CardButton, CardItem, CardThumbnail};
@@ -26,7 +26,7 @@ pub use emoticon::{emoticon_urls, write_emoticon, Emoticon, EmoticonKind, Emotic
 pub use forward::{forward, try_forward, write_share, ForwardReply};
 pub(crate) use forward::validate_forward_type;
 pub use media::{mship, ship, writemedia_file, writemedia_photos, MediaInfo, UploadedPhoto};
-pub use meta::{Bot, BotUser, ChatMeta, MyReaction, Reaction};
+pub use meta::{Bot, BotUser, ChatMeta, MyReaction, Reaction, VoiceRoomMeta};
 pub use openchat::*;
 pub use reaction::{reaction_add, reaction_remove, ReactionRequest};
 pub use readstate::{syncmsg, ChatOnRoomReply, SyncMsgReply};
@@ -264,7 +264,7 @@ pub struct ChatLog {
 impl std::fmt::Debug for ChatLog {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         // Raw attachments and call notices can include signatures or tokens.
-        let message = if self.kind == 51 { "[redacted]".into() } else { display_text(&self.message) };
+        let message = if matches!(self.kind, 51 | 52) { "[redacted]".into() } else { display_text(&self.message) };
         let attachment = "[redacted]";
         f.debug_struct("ChatLog")
             .field("log_id", &self.log_id)
@@ -511,6 +511,12 @@ pub enum Push {
     MemberJoined(MemberFeed),
     MemberLeft(MemberFeed),
     MemberKicked(MemberFeed),
+    Kicked(MemberFeed),
+    SyncMemType(SetMemTypeReply),
+    SyncLinkUp(Box<OpenLink>),
+    LinkUpdated(Box<OpenLink>),
+    StaffOnlyTalk { chat_id: i64, log_id: i64, event_type: i32 },
+    VoiceRoom { chat_id: i64, revision: i64, meta: VoiceRoomMeta },
     MemberTypeChanged(MemberFeed),
     SyncLinkPf(SyncLinkProfile),
     Hidden(RewritesReply),
@@ -533,13 +539,25 @@ pub enum Push {
 impl Push {
     pub fn parse(method: &str, body: Document) -> Result<Self> {
         Ok(match method {
+            "SYNCLINKUP" => Self::SyncLinkUp(Box::new(OpenLink::from_reply(&body)?)),
+            "LNKUPDATED" => Self::LinkUpdated(Box::new(OpenLink::from_reply(&body)?)),
+            "SYNCMEMT" => Self::SyncMemType(SetMemTypeReply::parse(&body)?),
+            "KICKED" => {
+                let log = ChatLog::from_row(&body)?;
+                if int(&body, "chatId")? != log.chat_id {
+                    return Err(Error::Malformed("KICKED chatId"));
+                }
+                Self::Kicked(MemberFeed::parse(&log, 6)?)
+            }
             "SYNCLINKPF" => Self::SyncLinkPf(SyncLinkProfile::parse(&body)?),
             "REWRITES" => Self::Hidden(RewritesReply::parse(&body)?),
             "CHGLOGMETA" if optional_int(&body, "type")? == Some(2) => Self::reactions(&body)?,
             "CHGMETA" => {
                 if let Some(Value::Document(meta)) = body.get("meta") {
-                    if optional_int(meta, "type")? == Some(21) {
-                        return Self::bots(&body, meta);
+                    match optional_int(meta, "type")? {
+                        Some(21) => return Self::bots(&body, meta),
+                        Some(t @ (16 | 17)) => return Self::voice_room(&body, meta, t),
+                        _ => (),
                     }
                 }
                 Self::Other { method: method.into(), body }

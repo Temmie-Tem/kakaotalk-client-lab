@@ -32,6 +32,8 @@ pub struct ChatOnRoomReply {
 
 impl ChatOnRoomReply {
     pub fn parse(doc: &Document) -> Result<Self> {
+        let status = narrow(optional_int(doc, "status")?.unwrap_or_default(), "status")?;
+        if status != 0 { return Err(super::status_error(status, doc)); }
         let number = |key| optional_int(doc, key).ok().flatten();
         let string = |key| match doc.get(key) {
             Some(Value::String(s)) => Some(s.clone()),
@@ -68,7 +70,7 @@ impl ChatOnRoomReply {
             },
             i: number("i"),
             ti: number("ti"),
-            status: narrow(optional_int(doc, "status")?.unwrap_or_default(), "status")?,
+            status,
         })
     }
 

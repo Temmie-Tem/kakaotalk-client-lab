@@ -183,7 +183,7 @@ fn check_reply(packet: &Packet, method: &str) -> Result<()> {
     }
     match reply_status(packet)? {
         0 => Ok(()),
-        status => Err(Error::Status(status)),
+        status => Err(winqt::status_error(status, &Document::decode(&packet.body)?)),
     }
 }
 
@@ -198,6 +198,7 @@ struct OpenRoom {
 #[derive(Clone, Copy)]
 enum Control {
     BlockSync,
+    InfoLink(i32),
     Ping,
     Read { chat: i64, watermark: i64 },
     Sync { chat: i64, cur: i64, max: i64 },
@@ -208,6 +209,7 @@ enum Control {
 impl Control {
     fn method(self) -> &'static str {
         match self {
+            Self::InfoLink(_) => "INFOLINK",
             Self::BlockSync => "BLSYNC",
             Self::Ping => "PING",
             Self::Read { .. } => "NOTIREAD",
@@ -294,6 +296,12 @@ impl<S: TimedStream> Session<S> {
             },
             ended: None,
         };
+        // A host flag saved before a mobile transfer cannot authorize deletion.
+        for room in session.state.rooms.values_mut() {
+            if let Some(me) = room.members.get_mut(&session.user_id) {
+                if me.profile.mt == Some(1) { me.profile.mt = None; }
+            }
+        }
         let mut login = LoginList {
             duuid: cfg.duuid,
             oauth_token: cfg.oauth_token,
@@ -405,6 +413,24 @@ impl<S: TimedStream> Session<S> {
 
     fn send(&mut self, method: &str, body: &Document) -> Result<u32> {
         self.active()?;
+        // Check here as well as before opening: KICKED can arrive mid-typing.
+        let target_key = match method {
+            "WRITE" | "WRITEMEDIA" | "FORWARD" | "ACTION" | "MODIFYMSG" | "DELETEMSG"
+            | "REWRITES" => Some("chatId"),
+            "SHIP" | "MSHIP" | "SETMEMTYPE" | "KICKMEM" | "KLDELITEM" => Some("c"),
+            _ => None,
+        };
+        if let Some(key) = target_key {
+            if winqt::optional_int(body, key)?.is_some_and(|chat| self.state.is_read_only(chat)) {
+                return Err(Error::Kicked);
+            }
+        }
+        if method == "UPDATELINK" {
+            let li = winqt::optional_int(body, "li")?.ok_or(Error::Malformed("li"))?;
+            if self.state.rooms.values().any(|r| r.read_only && r.link_id == Some(li)) {
+                return Err(Error::Kicked);
+            }
+        }
         if matches!(method, "NOTIREAD" | "SYNCMSG") {
             let chat = winqt::optional_int(body, "chatId")?.ok_or(Error::Malformed("chatId"))?;
             if !self.opened.contains_key(&chat) {
@@ -462,6 +488,7 @@ impl<S: TimedStream> Session<S> {
 
     fn control(&mut self, control: Control) -> Result<()> {
         let body = match control {
+            Control::InfoLink(link) => winqt::infolink(link),
             Control::BlockSync => winqt::blsync(1, 1),
             Control::Ping => winqt::ping(),
             Control::Read { chat, watermark } => self.state.receipt(chat, watermark)?,
@@ -528,6 +555,7 @@ impl<S: TimedStream> Session<S> {
         if let Some((control, _)) = self.pending.remove(&packet.header.packet_id) {
             check_reply(&packet, control.method())?;
             match control {
+                Control::InfoLink(link) => self.merge_infolink(i64::from(link), &packet)?,
                 Control::Read { chat, watermark } => self.state.read_through(chat, watermark),
                 Control::Sync { chat, .. } => self.merge_sync(chat, &packet)?,
                 Control::Get { chat, log } => self.merge_getmsgs(chat, log, &packet)?,
@@ -563,20 +591,36 @@ impl<S: TimedStream> Session<S> {
         } else {
             Push::from_packet(packet)?
         };
-        match &incoming {
-            Push::MemberJoined(feed) | Push::MemberLeft(feed) | Push::MemberKicked(feed)
-            | Push::MemberTypeChanged(feed) => {
-                let chat = feed.chat_log.chat_id;
-                let log = feed.chat_log.log_id;
-                let joined = self.state.membership(&incoming, false);
-                self.state.advance(chat, log);
-                self.state.recent_logs.remember(feed.chat_log.clone());
-                if packet.header.method == "NEWMEM" {
-                    for user in joined {
-                        self.control(Control::Member { chat, user, join: Some(log) })?;
+        if let Some(feed) = incoming.member_feed() {
+            let chat = feed.chat_log.chat_id;
+            let log = feed.chat_log.log_id;
+            let mut refresh = None;
+            match &incoming {
+                Push::Kicked(_) => {
+                    if feed.members[0].user_id != self.user_id {
+                        return Err(Error::Malformed("KICKED userId"));
                     }
+                    self.mark_read_only(chat);
+                }
+                Push::SyncMemType(change) if self.state.sync_roles(change)? => {
+                    refresh = self.state.wire_link(chat)?;
+                }
+                _ => (),
+            }
+            let joined = self.state.membership(&incoming, false);
+            self.state.advance(chat, log);
+            self.state.recent_logs.remember(feed.chat_log.clone());
+            if let Some(link) = refresh {
+                self.control(Control::InfoLink(link))?;
+            }
+            if packet.header.method == "NEWMEM" {
+                for user in joined {
+                    self.control(Control::Member { chat, user, join: Some(log) })?;
                 }
             }
+        }
+        match &incoming {
+            Push::SyncLinkUp(link) | Push::LinkUpdated(link) => self.state.link_update(link),
             Push::Bots { chat_id, bots, revision, .. } => {
                 if self.state.bots.get(chat_id).is_none_or(|old| old.revision < *revision) {
                     self.state.bots.insert(*chat_id, BotList { revision: *revision, bots: bots.clone() });
@@ -765,12 +809,44 @@ impl<S: TimedStream> Session<S> {
         if method == "CHATONROOM" {
             return self.room_request(body).map(|(packet, _)| packet);
         }
+        if method == "DELETELINK" {
+            let chat = self.delete_target(&body)?;
+            let id = self.send(method, &body)?;
+            let result = self.wait_for(vec![(id, method)]);
+            match &result {
+                Ok(_) => self.mark_read_only(chat),
+                Err(Error::OnlyHostCanDelete) => {
+                    if let Some(me) = self.state.rooms.get_mut(&chat)
+                        .and_then(|room| room.members.get_mut(&self.user_id))
+                    {
+                        me.profile.mt = None;
+                    }
+                }
+                _ => (),
+            }
+            return result;
+        }
         let member_chat = if method == "MEMBER" { winqt::optional_int(&body, "chatId")? } else { None };
         let id = self.send(method, &body)?;
         let packet = self.wait_replies(vec![(id, method)], member_chat)?;
         match method {
             "CREATELINK" | "CREATE" | "LCHATLIST" | "CHATINFO" | "LOGINLIST" => {
                 self.state.room_list(&Document::decode(&packet.body)?)?;
+            }
+            "INFOLINK" => {
+                let Some(Value::Array(ids)) = body.get("lis") else { return Err(Error::Malformed("lis")) };
+                let [Value::Int32(li)] = ids.as_slice() else { return Err(Error::Malformed("lis")) };
+                self.merge_infolink(i64::from(*li), &packet)?;
+            }
+            "UPDATELINK" => {
+                let link = winqt::OpenLink::from_reply(&Document::decode(&packet.body)?)?;
+                if Some(link.link_id) != winqt::optional_int(&body, "li")? {
+                    return Err(Error::Malformed("UPDATELINK li"));
+                }
+                self.state.link_update(&link);
+            }
+            "JOININFO" => {
+                winqt::JoinInfoReply::parse(&Document::decode(&packet.body)?)?;
             }
             "JOINLINK" => {
                 let reply = winqt::JoinLinkReply::parse(&Document::decode(&packet.body)?)?;
@@ -862,7 +938,9 @@ impl<S: TimedStream> Session<S> {
     fn room_request(&mut self, body: Document) -> Result<(Packet, i64)> {
         let chat = winqt::optional_int(&body, "chatId")?.ok_or(Error::Malformed("chatId"))?;
         let id = self.send("CHATONROOM", &body)?;
-        let packet = self.wait_for(vec![(id, "CHATONROOM")])?;
+        let result = self.wait_for(vec![(id, "CHATONROOM")]);
+        if matches!(result, Err(Error::NotMember)) { self.mark_read_only(chat); }
+        let packet = result?;
         let doc = Document::decode(&packet.body)?;
         let reply = winqt::ChatOnRoomReply::parse(&doc)?;
         if reply.c.is_some_and(|id| id != chat) {
@@ -883,6 +961,7 @@ impl<S: TimedStream> Session<S> {
 
     fn enter_room(&mut self, chat: i64) -> Result<()> {
         self.active()?;
+        if self.state.is_read_only(chat) { return Err(Error::Kicked); }
         if !self.opened.contains_key(&chat) {
             let started = (self.room_clock)();
             let token = self.state.room_tokens.get(&chat).copied().unwrap_or_default();
@@ -894,6 +973,8 @@ impl<S: TimedStream> Session<S> {
             };
             let previous = self.state.read_position(chat);
             let (_, cur) = self.room_request(request)?;
+            // A KICKED push can precede the reply to this very request.
+            if self.state.is_read_only(chat) { return Err(Error::Kicked); }
             // OD starts its first history request at zero despite a nonzero own w.
             let cur = if self.chat_kind(chat) == Some(ChatKind::OpenDirect) { previous } else { cur };
             self.opened.insert(chat, OpenRoom { started, last_tick: None, cur });

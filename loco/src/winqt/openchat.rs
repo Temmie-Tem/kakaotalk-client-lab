@@ -102,10 +102,26 @@ pub fn updatelink(link: i32, settings: &LinkSettings<'_>, update: &LinkUpdate<'_
         .sorted()
 }
 
+pub(crate) fn status_error(status: i32, doc: &Document) -> Error {
+    // Preserve the status even if the optional help text is malformed.
+    let field = |key| text(doc, key).unwrap_or_default();
+    match status {
+        -810 => Error::Kicked,
+        -815 => Error::NotMember,
+        -805 => Error::OnlyHostCanDelete,
+        -336 => Error::JoinRateLimited {
+            err_msg: field("errMsg"),
+            err_url: field("errUrl"),
+            err_url_label: field("errUrlLabel"),
+        },
+        n => Error::Status(n),
+    }
+}
+
 fn success(doc: &Document) -> Result<()> {
     match narrow(int(doc, "status")?, "status")? {
         0 => Ok(()),
-        n => Err(Error::Status(n)),
+        n => Err(status_error(n, doc)),
     }
 }
 
@@ -151,6 +167,31 @@ impl OpenMember {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenTag {
+    pub t: i32,
+    pub c: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenMeta {
+    pub tags: Vec<OpenTag>,
+}
+
+impl OpenMeta {
+    fn parse(doc: &Document) -> Result<Self> {
+        let Some(Value::Array(rows)) = doc.get("tags") else { return Err(Error::Malformed("tags")) };
+        let tags = rows.iter().map(|v| {
+            let Value::Document(tag) = v else { return Err(Error::Malformed("tag")) };
+            Ok(OpenTag {
+                t: narrow(int(tag, "t")?, "t")?,
+                c: super::optional_text(tag, "c")?.ok_or(Error::Malformed("tag.c"))?,
+            })
+        }).collect::<Result<_>>()?;
+        Ok(Self { tags })
+    }
+}
+
 /// Do not derive Debug or persist the entry code and invitation URL.
 #[derive(Clone, PartialEq, Eq)]
 pub struct OpenLink {
@@ -174,11 +215,18 @@ pub struct OpenLink {
     pub ca: i64,
     pub description: Option<String>,
     pub member_limit: Option<i32>,
+    pub omt: Option<OpenMeta>,
     pub oc: Option<OpenCard>,
     pub op: Option<OpenProfileInfo>,
     pub searchable: bool,
     pub entry_code: Option<String>,
     pub pv: i64,
+}
+
+impl std::fmt::Debug for OpenLink {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OpenLink").field("link_id", &self.link_id).finish_non_exhaustive()
+    }
 }
 
 impl OpenLink {
@@ -232,8 +280,10 @@ impl OpenLink {
             oc,
             op,
             description: super::optional_text(ol, "desc")?,
-            member_limit: if link_type == 1 { number32(ol, "ml")? } else {
-                Some(narrow(int(ol, "ml")?, "ml")?)
+            member_limit: number32(ol, "ml")?,
+            omt: match ol.get("omt") {
+                None | Some(Value::Null) => None,
+                _ => Some(OpenMeta::parse(nested(ol, "omt")?)?),
             },
             searchable: super::flag(ol, "sc")?,
             entry_code: super::optional_text(ol, "pc")?,
@@ -244,6 +294,7 @@ impl OpenLink {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MemberFeed {
+    pub feed_type: i32,
     pub chat_log: ChatLog,
     pub members: Vec<OpenMember>,
 }
@@ -259,17 +310,21 @@ impl MemberFeed {
         if log.kind != 0 || json["feedType"] != expected {
             return Err(Error::Malformed("member feed type"));
         }
-        let members: Vec<OpenMember> = if expected == 4 {
+        let named = |key: &'static str| -> Result<OpenMember> {
+            serde::Deserialize::deserialize(&json[key]).map_err(|_| Error::Malformed(key))
+        };
+        let members: Vec<OpenMember> = if expected == 15 {
+            vec![named("newHost")?, named("prevHost")?]
+        } else if expected == 4 {
             serde::Deserialize::deserialize(&json["members"])
                 .map_err(|_| Error::Malformed("members"))?
         } else {
-            vec![serde::Deserialize::deserialize(&json["member"])
-                .map_err(|_| Error::Malformed("member"))?]
+            vec![named("member")?]
         };
         if members.is_empty() || members.iter().any(|m| m.user_id <= 0) {
             return Err(Error::Malformed("member identity"));
         }
-        Ok(Self { chat_log: log.clone(), members })
+        Ok(Self { feed_type: expected, chat_log: log.clone(), members })
     }
 }
 
@@ -293,19 +348,33 @@ pub struct SetMemTypeReply {
 impl SetMemTypeReply {
     pub fn parse(doc: &Document) -> Result<Self> {
         success(doc)?;
-        let mut feed = MemberFeed::parse(&ChatLog::from_row(doc)?, 11)?;
+        let Push::MemberTypeChanged(mut feed) = Push::feed(&ChatLog::from_row(doc)?)? else {
+            return Err(Error::Malformed("member type feed"));
+        };
         let mids = integers(doc, "mids")?;
         let mts = integers(doc, "mts")?;
         let pvs = integers(doc, "pvs")?;
+        let mut named = std::mem::take(&mut feed.members);
+        let mut seen = std::collections::HashSet::new();
         if positive(doc, "c")? != feed.chat_log.chat_id || mids.len() != mts.len()
-            || !mids.contains(&feed.members[0].user_id) || mids.iter().any(|&id| id <= 0)
+            || mids.len() != pvs.len() || mids.iter().any(|&id| id <= 0 || !seen.insert(id))
+            || named.iter().any(|m| !seen.contains(&m.user_id))
         {
-            return Err(Error::Malformed("SETMEMTYPE identity"));
+            return Err(Error::Malformed("member type identity"));
         }
-        let named = feed.members.remove(0);
+        if feed.feed_type == 15 {
+            let role = |id| mids.iter().position(|&mid| mid == id).map(|i| mts[i]);
+            if role(named[0].user_id) != Some(1) || role(named[1].user_id) != Some(2)
+                || mts.iter().filter(|&&mt| mt == 1).count() != 1
+            {
+                return Err(Error::Malformed("host transfer"));
+            }
+        }
         feed.members = mids.into_iter().zip(mts).map(|(user_id, mt)| {
-            let mut member = if user_id == named.user_id { named.clone() }
-                else { OpenMember { user_id, nickname: String::new(), mt: None, ptp: None, pli: None } };
+            let mut member = match named.iter().position(|m| m.user_id == user_id) {
+                Some(i) => named.swap_remove(i),
+                None => OpenMember { user_id, nickname: String::new(), mt: None, ptp: None, pli: None },
+            };
             member.mt = Some(narrow(mt, "mts")?);
             Ok(member)
         }).collect::<Result<_>>()?;
@@ -352,7 +421,8 @@ impl Push {
     pub fn member_feed(&self) -> Option<&MemberFeed> {
         match self {
             Self::MemberJoined(f) | Self::MemberLeft(f) | Self::MemberKicked(f)
-            | Self::MemberTypeChanged(f) => Some(f),
+            | Self::Kicked(f) | Self::MemberTypeChanged(f) => Some(f),
+            Self::SyncMemType(change) => Some(&change.feed),
             _ => None,
         }
     }
@@ -510,6 +580,39 @@ impl SyncLinkProfile {
     }
 }
 
+pub fn infolink(link: i32) -> Document {
+    Document::new().push("lis", Value::Array(vec![Value::Int32(link)]))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct InfoLinkReply {
+    pub ols: Vec<OpenLink>,
+}
+
+impl InfoLinkReply {
+    pub fn parse(doc: &Document) -> Result<Self> {
+        success(doc)?;
+        let Some(Value::Array(rows)) = doc.get("ols") else { return Err(Error::Malformed("ols")) };
+        let ols = rows.iter().map(|row| match row {
+            Value::Document(link) => OpenLink::parse(link),
+            _ => Err(Error::Malformed("ol")),
+        }).collect::<Result<_>>()?;
+        Ok(Self { ols })
+    }
+}
+
+/// Only the web route "EW" was observed. No fallback routes or automatic retries.
+pub fn joininfo_invite(code: &str, route: &str) -> Document {
+    use super::reaction::encode;
+    Document::new().push("ei", Value::String(code.into()))
+        .push("params", Value::String(format!("l={}&r={}", encode(code), encode(route))))
+}
+
+/// Rejoin after removal was lifted. This request has no ptp.
+pub fn rejoinlink(link: i32) -> Document {
+    joininfo(link)
+}
+
 pub fn joininfo(link: i32) -> Document {
     Document::new().push("li", Value::Int32(link))
 }
@@ -530,7 +633,9 @@ pub struct OpenProfileInfo {
     pub tags: Option<Vec<String>>,
 }
 
+#[derive(Debug, PartialEq)]
 pub struct JoinInfoReply {
+    pub category: Option<Document>,
     pub ol: OpenLink,
     pub mcnt: Option<i32>,
     pub rt: i32,
@@ -542,6 +647,10 @@ impl JoinInfoReply {
     pub fn parse(doc: &Document) -> Result<Self> {
         Ok(Self {
             ol: OpenLink::from_reply(doc)?,
+            category: match doc.get("category") {
+                None | Some(Value::Null) => None,
+                _ => Some(nested(doc, "category")?.clone()),
+            },
             mcnt: number32(doc, "mcnt")?,
             rt: narrow(int(doc, "rt")?, "rt")?,
             rc: int(doc, "rc")?,
@@ -572,6 +681,8 @@ impl JoinLinkReply {
             || users.len() != marks.len() || users.iter().any(|&id| id <= 0)
             || marks.iter().any(|&mark| mark < 0)
             || ol.link_type == 1 && text(chat_room, "type")? != "OD"
+            || ol.link_type == 2 && text(chat_room, "type")? != "OM"
+            || optional_int(chat_room, "li")?.is_some_and(|li| li != ol.link_id)
         {
             return Err(Error::Malformed("JOINLINK identity"));
         }

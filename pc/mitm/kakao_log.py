@@ -57,6 +57,9 @@ def _server(flow):
 def response(flow: http.HTTPFlow):
     _write({"kind": "http", "id": flow.id, "server": _server(flow),
             "method": flow.request.method, "url": flow.request.pretty_url,
+            "http_version": flow.request.http_version,
+            "client_alpn": (flow.client_conn.alpn or b"").decode("ascii", "replace"),
+            "client_alpn_offers": [a.decode("ascii", "replace") for a in (flow.client_conn.alpn_offers or [])],
             "request_headers": list(flow.request.headers.items(multi=True)),
             "request_body": _body(flow.request.raw_content),
             "status": flow.response.status_code,

@@ -59,7 +59,10 @@ impl Card {
                 self.service.as_deref() == Some("chatbot") && !s.is_empty()
             }))
             .unwrap_or(&self.summary);
-        if self.service.as_deref() == Some("gift") {
+        if self.service.as_deref() == Some("talk_minigame") {
+            let button = self.buttons.first().map_or(title, |b| &b.text);
+            format!("[미니게임] {}", display_text(button))
+        } else if self.service.as_deref() == Some("gift") {
             let item = self.item.as_ref().and_then(|i| i.title.as_deref()).unwrap_or(title);
             format!("[선물] {}", display_text(item))
         } else {
@@ -90,7 +93,8 @@ impl Card {
                 text: text(&item["BU"]["T"])?,
                 receiver_only: item["BU"]["SR"].as_str().map(|role| role == "receiver"),
                 link: text(&links["LPC"]).filter(|s| !s.is_empty())
-                    .or_else(|| text(&links["LMO"])),
+                    .or_else(|| text(&links["LMO"]))
+                    .or_else(|| text(&links["LCP"])),
             })
         }).collect();
         Self {

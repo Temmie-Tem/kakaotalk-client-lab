@@ -32,6 +32,15 @@ pub enum Error {
     ProducerFailed,
     MissingStatus,
     RateLimited,
+    Kicked,
+    NotMember,
+    OnlyHostCanDelete,
+    MemberLeaveNotObserved,
+    JoinRateLimited {
+        err_msg: String,
+        err_url: String,
+        err_url_label: String,
+    },
     EmptyText,
     DeletedMessage,
     NotOwnMessage,
@@ -61,6 +70,11 @@ impl Error {
             Error::BufferTooLarge => "buffer_too_large",
             Error::ProducerFailed => "producer_failed",
             Error::MissingStatus => "missing_status",
+            Error::Kicked => "kicked",
+            Error::NotMember => "not_member",
+            Error::OnlyHostCanDelete => "only_host_can_delete",
+            Error::MemberLeaveNotObserved => "member_leave_not_observed",
+            Error::JoinRateLimited { .. } => "join_rate_limited",
             Error::RateLimited => "rate_limited",
             Error::EmptyText => "empty_text",
             Error::DeletedMessage => "deleted_message",
@@ -98,6 +112,13 @@ impl fmt::Display for Error {
             ),
             Error::UnsupportedForwardType(kind) => write!(
                 f, "loco: cannot forward type {kind}, use WRITE for text (1) and FORWARD for photos (2)"
+            ),
+            Error::Kicked => write!(f, "loco: removed from open chat (-810)"),
+            Error::NotMember => write!(f, "loco: not a room member (-815)"),
+            Error::OnlyHostCanDelete => write!(f, "loco: only the current host can delete the room (-805)"),
+            Error::MemberLeaveNotObserved => write!(f, "loco: member leave command has not been observed"),
+            Error::JoinRateLimited { err_msg, .. } => write!(
+                f, "loco: join rate limited (-336) {}", winqt::display_text(err_msg)
             ),
             Error::Status(-203) => write!(
                 f, "loco: reply status -203 (request rejected, observed for text FORWARD)"
