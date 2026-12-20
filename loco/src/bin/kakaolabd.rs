@@ -1,4 +1,4 @@
-//! Sole blocking Session owner. IPC workers only see bounded queues and JSON.
+//! Sole blocking Session owner. IPC workers can inspect a snapshot while offline.
 #[path = "kakaolabd/commands.rs"]
 mod commands;
 #[path = "kakaolabd/events.rs"]
@@ -63,6 +63,10 @@ fn serve_session<S: TimedStream>(
         }
 
         let Ok(Job { id, command, reply }) = jobs.try_recv() else { continue };
+        if let commands::Command::Inspect { chat_id, log_id } = command {
+            let _ = reply.try_send(commands::inspect(id, session.sync_state(), chat_id, log_id));
+            continue;
+        }
         let writes = command.writes();
         if writes && rate.record(Instant::now()).is_err() {
             let _ = reply.try_send(failure(Some(id), "rate_limited", "daemon write limit reached"));
@@ -96,12 +100,15 @@ fn serve_session<S: TimedStream>(
 impl Driver for Daemon {
     type Session = Session;
     fn connect(&mut self) -> Result<Session> {
-        let mut cfg = match self.initial.take() {
-            Some(cfg) => cfg,
-            None => self.account.reload().map_err(|_| Error::Malformed("session configuration changed or unavailable"))?,
-        };
         let path = self.account.state_path();
-        prepare_login(&mut cfg, self.renew, &path)?;
+        let cfg = match self.initial.take() {
+            Some(cfg) => cfg,
+            None => {
+                let mut cfg = self.account.reload().map_err(|_| Error::Malformed("session configuration changed or unavailable"))?;
+                prepare_login(&mut cfg, self.renew, &path)?;
+                cfg
+            }
+        };
         let (session, login) = Session::login(cfg)?;
         if !matches!(login.get("chatDatas"), Some(loco::bson::Value::Array(_))) {
             return Err(Error::Malformed("LOGINLIST chatDatas"));
@@ -117,6 +124,7 @@ impl Driver for Daemon {
         let path = self.account.state_path();
         let save = |sync: &SyncState| persist(&path, self.user, sync);
         let error = serve_session(&mut session, self.jobs.take().unwrap(), &self.hub, &mut self.rate, save).unwrap_err();
+        self.hub.cache_offline(session.sync_state());
         if let Err(storage) = save(session.sync_state()) {
             log(events::reason(&storage));
             if !matches!(error, Error::SessionEnded("KICKOUT")) { return storage; }
@@ -146,9 +154,11 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
             .ok_or("KAKAOLAB_WRITES_PER_MINUTE must be 1..=20")?,
     };
     let renew = env::var("KAKAOLAB_AUTO_RENEW").as_deref() == Ok("1");
-    let (account, cfg) = Account::open()?;
+    let (account, mut cfg) = Account::open()?;
     let user = cfg.user_id;
+    prepare_login(&mut cfg, renew, &account.state_path())?;
     let hub = Hub::new(events::state(&State::Connecting, user));
+    hub.cache_offline(&cfg.sync_state);
     let mut daemon = Daemon { account, initial: Some(cfg), user, renew, start: Instant::now(), hub: hub.clone(),
         jobs: None, rate: Rate::new(max) };
     let _server = Server::start(user, hub)?;

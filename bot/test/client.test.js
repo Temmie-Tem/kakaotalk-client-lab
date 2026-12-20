@@ -142,6 +142,16 @@ test('rejects invalid IDs, oversized UTF-8 and command-channel subscribe before 
   assert.equal(command.length, 0);
 });
 
+test('inspect keeps 64-bit source IDs and unmasked attachments on the local channel', async t => {
+  const { client, command } = harness(t);
+  const log = '9223372036854775807';
+  const result = client.inspect(7, log);
+  const { lines, stream } = command[0];
+  assert.equal(lines[0], `{"id":1,"cmd":"inspect","args":{"chat_id":7,"log_id":${log}}}\n`);
+  stream.push(`{"id":1,"ok":true,"result":{"attachment":{"k":"local","src_logId":${log}}}}\n`);
+  assert.deepEqual(await result, { attachment: { k: 'local', src_logId: log } });
+});
+
 test('reaction, mark_read and generic helper fields match daemon', async t => {
   const { client, command } = harness(t);
   const results = [client.react('7', 8n, '1_2'), client.unreact(7, '8', '1_2'),

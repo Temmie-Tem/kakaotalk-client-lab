@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-const USAGE: &str = "usage: kakaolabctl status|chats|watch|history CHAT [1..100]|send CHAT TEXT|reply CHAT LOG TEXT|react CHAT LOG ITEM|unreact CHAT LOG ITEM";
+const USAGE: &str = "usage: kakaolabctl status|chats|watch|history CHAT [1..100]|inspect CHAT LOG|send CHAT TEXT|reply CHAT LOG TEXT|react CHAT LOG ITEM|unreact CHAT LOG ITEM";
 
 fn socket() -> Result<PathBuf> {
     let dir = runtime_dir()?;
@@ -42,6 +42,7 @@ fn request(args: &[String]) -> Result<Value> {
             if limit > 100 { return Err(USAGE.into()); }
             ("history", json!({ "chat_id": positive(chat)?, "limit": limit }))
         }
+        ("inspect", [chat, log]) => ("inspect", json!({ "chat_id": positive(chat)?, "log_id": positive(log)? })),
         ("send", [chat, text]) => ("send", json!({ "chat_id": positive(chat)?, "text": text })),
         ("reply", [chat, log, text]) => ("reply", json!({ "chat_id": positive(chat)?, "log_id": positive(log)?, "text": text })),
         (name @ ("react" | "unreact"), [chat, log, item]) => (name, json!({ "chat_id": positive(chat)?, "log_id": positive(log)?, "item": item })),
@@ -57,6 +58,10 @@ fn exchange(reader: impl std::io::Read, mut writer: impl Write, request: Value, 
     let response: Value = serde_json::from_str(&first)?;
     if response["id"] != 1 || response["ok"] != true {
         return Err(response["error"].to_string().into());
+    }
+    if request["cmd"] == "inspect" {
+        writeln!(out, "{:#}", response["result"])?;
+        return Ok(());
     }
     if request["cmd"] != "subscribe" {
         writeln!(out, "{}", response["result"])?;
@@ -96,6 +101,8 @@ mod tests {
     fn command_lines_and_limits() {
         let parse = |args: &[&str]| request(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>());
         assert_eq!(parse(&["watch"]).unwrap()["cmd"], "subscribe");
+        assert_eq!(parse(&["inspect", "7", "8"]).unwrap(), json!({"id":1,"cmd":"inspect","args":{"chat_id":7,"log_id":8}}));
+        assert!(parse(&["inspect", "7", "0"]).is_err());
         assert_eq!(parse(&["reply", "7", "8", "a\nb"]).unwrap()["args"], json!({ "chat_id": 7, "log_id": 8, "text": "a\nb" }));
         assert!(parse(&["history", "7", "101"]).is_err());
         assert!(parse(&["send", "-1", "oops"]).is_err());
@@ -106,6 +113,8 @@ mod tests {
     fn replies_and_stream_errors() {
         for (cmd, reply, ok, expected) in [
             ("chats", "{\"id\":1,\"ok\":true,\"result\":[7]}\n", true, "[7]\n"),
+            ("inspect", r#"{"id":1,"ok":true,"result":{"attachment":{"k":"local"}}}"#, true,
+                "{\n  \"attachment\": {\n    \"k\": \"local\"\n  }\n}\n"),
             ("send", "{\"id\":1,\"ok\":false,\"error\":{\"code\":\"offline\"}}\n", false, ""),
             ("subscribe", "{\"id\":1,\"ok\":true}\n{\"event\":\"message\"}\n{\"event\":\"error\"}\n", false, "{\"event\":\"message\"}\n{\"event\":\"error\"}\n")
         ] {

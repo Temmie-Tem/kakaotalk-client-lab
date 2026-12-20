@@ -40,19 +40,22 @@ impl Scenario for Fake {
 
     fn check<S: TimedStream>(self, session: &mut Session<S>, _: Document) {
         let (tx, jobs) = mpsc::sync_channel(8);
-        let (reply, responses) = mpsc::sync_channel(4);
+        let (reply, responses) = mpsc::sync_channel(6);
         let commands = [
             Command::MarkRead { chat_id: 7, log_id: 40 },
             Command::History { chat_id: 7, limit: Some(1) },
             Command::Chats {},
             Command::Send { chat_id: 7, text: "over cap".into() },
+            Command::Inspect { chat_id: 7, log_id: 42 },
+            Command::Inspect { chat_id: 8, log_id: 42 },
         ];
+        let count = commands.len();
         for (id, command) in commands.into_iter().enumerate() {
             tx.try_send(Job { id: id as u64, command, reply: reply.clone() }).unwrap();
         }
         let worker = std::thread::spawn(move || {
             let mut rows = vec![];
-            for _ in 0..4 {
+            for _ in 0..count {
                 rows.push(responses.recv_timeout(common::TIMEOUT).unwrap());
             }
             self.done.send(()).unwrap();
@@ -73,6 +76,12 @@ impl Scenario for Fake {
         assert_eq!(rows[2]["result"][0]["type"], "Direct");
         assert_eq!(rows[2]["result"][0]["unread"], true);
         assert_eq!(rows[3]["error"]["code"], "rate_limited");
+        assert!(rows[1]["result"][0].get("attachment").is_none());
+        let mut expected = rows[1]["result"][0].clone();
+        expected["type_name"] = json!("text");
+        expected["attachment"] = json!({ "_raw_len": 18 });
+        assert_eq!(rows[4], success(4, expected));
+        assert_eq!(rows[5]["error"]["code"], "not_found");
         assert_eq!(saved.read_position(7), 40);
         assert_eq!(saved.last_log(7), 42);
     }

@@ -12,6 +12,7 @@ import { idString } from './protocol.js';
  * @property {string[]} args
  * @property {(text: string) => Promise<import('./client.js').WriteResult | false>} reply
  * @property {(item: string) => Promise<import('./client.js').Target | false>} react
+ * @property {(sourceLogId: Id) => Promise<import('./client.js').Target | false>} forward
  */
 /** @typedef {(ctx: Context) => unknown} Handler */
 
@@ -116,11 +117,15 @@ export class Bot {
     this.#last.set(chatId, now);
     this.#attempts.push(now);
     try {
+      if (action === 'forward') {
+        return await this.#client.request('forward', { chat_id: chatId, log_id: value, to_chat_id: chatId });
+      }
       return action === 'reply'
         ? await this.#client.reply(chatId, logId, this.#marker + value)
         : await this.#client.react(chatId, logId, value);
     } catch (error) {
       this.#log(`${action} failed in ${chatId} (${error.code ?? 'error'})`);
+      if (action === 'forward') throw error;
       return false;
     }
   }
@@ -155,6 +160,7 @@ export class Bot {
         event, chatId, logId, authorId, text, args: tokens.filter(Boolean),
         reply: value => this.#write(chatId, logId, 'reply', value),
         react: item => this.#write(chatId, logId, 'react', item),
+        forward: sourceLogId => this.#write(chatId, logId, 'forward', sourceLogId),
       };
       // Edits, deleted logs and feed rows must never re-run a command.
       if (type === 'message' && !event.action && authorId && logId && this.#commands.has(name)) {

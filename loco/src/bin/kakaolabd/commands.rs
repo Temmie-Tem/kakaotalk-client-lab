@@ -14,6 +14,7 @@ pub enum Command {
     Subscribe {},
     Chats {},
     History { chat_id: i64, limit: Option<usize> },
+    Inspect { chat_id: i64, log_id: i64 },
     Send { chat_id: i64, text: String },
     Reply { chat_id: i64, log_id: i64, text: String },
     Edit { chat_id: i64, log_id: i64, text: String },
@@ -86,15 +87,58 @@ fn chats(state: &SyncState) -> Value {
     }).collect())
 }
 
+fn type_name(kind: i32) -> String {
+    let name = match kind & !0x4000 {
+        0 => "feed",
+        1 => "text",
+        2 => "photo",
+        3 => "video",
+        4 => "contact?",
+        5 => "audio",
+        12 | 20 | 25 => "emoticon",
+        17 => "profile",
+        18 => "file",
+        26 => "reply",
+        27 => "multi-photo",
+        51 | 52 => "call",
+        71 => "card",
+        72 => "alimtalk",
+        96 => "calendar",
+        100 => "template card",
+        _ => "unknown",
+    };
+    if kind & 0x4000 != 0 { format!("deleted:{name}") } else { name.into() }
+}
+
+// Only this explicit local lookup may return unmasked attachments.
+pub fn inspect(id: u64, state: &SyncState, chat_id: i64, log_id: i64) -> Value {
+    let Some(log) = state.recent_logs.get(chat_id, log_id) else {
+        return failure(Some(id), "not_found", "log not in cache");
+    };
+    let mut view = events::log_view(state, log);
+    // Preserve whitespace and URLs for local inspection, but never restore omitted fields.
+    if let Some(message) = view.get_mut("message") {
+        *message = json!(log.message);
+    }
+    view["type_name"] = json!(type_name(log.kind));
+    view["attachment"] = if log.attachment.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_str(&log.attachment).unwrap_or_else(|_| json!({ "_raw_len": log.attachment.len() }))
+    };
+    success(id, view)
+}
+
 impl Command {
     pub fn writes(&self) -> bool {
-        !matches!(self, Self::History { .. } | Self::Chats {} | Self::Status {} | Self::Subscribe {})
+        !matches!(self, Self::History { .. } | Self::Inspect { .. } | Self::Chats {} | Self::Status {} | Self::Subscribe {})
     }
 
     pub fn execute<S: TimedStream>(self, session: &mut Session<S>, emit: impl FnOnce(Push)) -> Result<Value> {
         use Command::*;
         let reply = match self {
             Status {} | Subscribe {} => unreachable!("handled by IPC"),
+            Inspect { .. } => unreachable!("handled directly from the cache"),
             Chats {} => return Ok(chats(session.sync_state())),
             History { chat_id, limit } => {
                 let state = session.sync_state();
@@ -150,6 +194,35 @@ impl Command {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn inspect_parses_all_json_shapes_and_names_deleted_kinds() {
+        use loco::bson::{Document, Value as Bson};
+        let row = Document::new().push("chatId", Bson::Int64(7)).push("logId", Bson::Int64(8))
+            .push("type", Bson::Int32(71)).push("message", Bson::String("a\n  b".into()));
+        let mut log = loco::winqt::ChatLog::parse(&row).unwrap();
+        let mut state = SyncState::default();
+        assert!(!Command::Inspect { chat_id: 7, log_id: 8 }.writes());
+        for (raw, expected) in [
+            ("", Value::Null), ("null", Value::Null), ("false", json!(false)), ("0", json!(0)),
+            (r#""text""#, json!("text")), ("[1,{}]", json!([1,{}])), ("한", json!({"_raw_len":3})),
+        ] {
+            log.attachment = raw.into();
+            state.recent_logs.remember(log.clone());
+            let result = inspect(1, &state, 7, 8);
+            assert_eq!(result["result"].get("attachment"), Some(&expected));
+            assert_eq!(result["result"]["message"], "a\n  b");
+            assert_eq!(result["result"]["type_name"], "card");
+        }
+        log.kind |= 0x4000;
+        state.recent_logs.remember(log);
+        let result = inspect(1, &state, 7, 8);
+        assert_eq!(result["result"]["type_name"], "deleted:card");
+        assert!(result["result"].get("message").is_none());
+        assert!(result["result"]["attachment"].is_null());
+        assert_eq!(type_name(999), "unknown");
+        assert_eq!(type_name(0x4000 | 999), "deleted:unknown");
+    }
+
     #[test]
     fn bounded_history_ids_and_arguments() {
         assert!(matches!(parse(br#"{"id":3,"cmd":"history","args":{"chat_id":7,"limit":100}}"#), Ok((3, Command::History { .. }))));

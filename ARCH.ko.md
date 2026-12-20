@@ -51,6 +51,7 @@ kakaolabd  연결별 IPC 스레드 ↔ 명령 큐와 이벤트 구독
 | `subscribe` | `{}` | `{"subscribed":true}` 다음 줄부터 현재 `State`와 후속 이벤트 |
 | `chats` | `{}` | `[{chat_id, type:str/null, name:str/null, unread:bool, last_log_id, watermark}]` |
 | `history` | `{chat_id, limit?:1..100}` | `[Log]` |
+| `inspect` | `{chat_id, log_id}` | `Log`에 `type_name:str`, `attachment` 추가 |
 | `send` | `{chat_id, text:str}` | `Write` |
 | `reply` | `{chat_id, log_id, text:str}` | `Write` |
 | `edit` | `{chat_id, log_id, text:str}` | `{chat_id, log_id, revision:i32}` |
@@ -64,10 +65,13 @@ kakaolabd  연결별 IPC 스레드 ↔ 명령 큐와 이벤트 구독
 
 - `Write`는 `{chat_id, log_id, msg_id, send_at, prev_id}`다. 요청의 `id`와 메시지의 `msg_id`, 로그의 `log_id`를 구분한다.
 - `chats`는 알려진 방을 ID 오름차순으로 반환한다. 모르는 `last_log_id`와 `watermark`는 0이고 `unread`는 `last_log_id > watermark`다. `history`는 방별 최근 200건 캐시에서 최신 `limit`건(기본 20)을 로그 ID 오름차순으로 반환한다.
+- `inspect`는 방과 로그 ID가 모두 일치하는 캐시 한 건만 조회한다. 데몬이 실행 중이면 오프라인에서도 시작 시 불러온 캐시 또는 연결이 끊길 때의 캐시를 사용한다. 서버 조회나 읽음 처리는 하지 않는다. 캐시에 없으면 `not_found`다. 통화 신호(51, 52)는 캐시에 저장하지 않는다.
+- `inspect`의 `attachment`는 첨부 문자열을 파싱한 JSON 값이다. 객체, 배열, 문자열, 숫자, 불리언, null을 그대로 반환한다. 첨부가 없거나 빈 문자열이면 null, 잘못된 JSON이면 `{"_raw_len":n}`으로 UTF-8 바이트 수만 반환한다. `message`가 있는 로그는 공백과 URL을 포함한 본문을 그대로 반환한다. **로컬 전용**이며 첨부에 서명된 URL과 접근 코드가 포함될 수 있다. 이벤트와 `history`는 기존 표시용 `Log`만 제공한다.
+- `type_name`은 0 `feed`, 1 `text`, 2 `photo`, 3 `video`, 4 `contact?`, 5 `audio`, 12·20·25 `emoticon`, 17 `profile`, 18 `file`, 26 `reply`, 27 `multi-photo`, 51·52 `call`, 71 `card`, 72 `alimtalk`, 96 `calendar`, 100 `template card`, 그 외 `unknown`이다. 삭제 비트(`0x4000`)가 있으면 해당 비트를 뺀 유형 이름 앞에 `deleted:`를 붙인다.
 - 답장과 전달은 캐시의 원문을 참조한다. `forward`의 출발 방에는 `chat_id` 대신 `from_chat_id`도 허용한다. 수정·삭제는 캐시에 있는 본인 메시지만 가능하다. `emoticon`의 `path`는 보유한 타입 20 이모티콘 경로다. 반응의 `item`은 ASCII 숫자 두 묶음을 밑줄로 구분한다(예: `1_2`). 성공해도 별도 반응 이벤트가 없을 수 있다.
 - `mark_read`는 `log_id`를 읽음 위치로 요청한다. `open`은 방을 열고 읽음 처리와 방 유형에 맞는 동기화를 시작한다. 둘 다 쓰기 제한에 포함된다.
 - 요청 형식 오류는 `bad_request`, 오프라인은 `offline`, 큐 또는 쓰기 한도 초과는 `rate_limited`, 쓰기 후 상태 저장 실패는 `storage`다. 세션 오류는 [Error::code](loco/src/lib.rs)를 따른다(예: `missing_log`, `not_own_message`). `send_photo`, `send_photos`, `send_file`, `send_media`, `send_video`, `send_audio`, `send-photo`, `send-file`, `photo`, `file`, `media`는 모두 `not_supported`다. [업로드 보류 사유](spec/GAPS.ko.md)
-- CLI의 `watch`는 `subscribe`에 해당한다. CLI가 제공하는 나머지 명령은 `status`, `chats`, `history`, `send`, `reply`, `react`, `unreact`다.
+- CLI의 `watch`는 `subscribe`에 해당한다. `kakaolabctl inspect <chat_id> <log_id>`는 결과 전체를 마스킹 없이 들여쓴 JSON으로 출력한다. CLI가 제공하는 나머지 명령은 `status`, `chats`, `history`, `send`, `reply`, `react`, `unreact`다.
 
 ### 이벤트
 
@@ -102,6 +106,6 @@ kakaolabd  연결별 IPC 스레드 ↔ 명령 큐와 이벤트 구독
 
 ## 제한과 확장
 
-- 상태 조회와 구독 외에는 온라인에서만 처리한다. 연결은 최대 32개, 명령 큐는 8건, 구독 큐는 각 64건이다. 밀린 구독은 가능하면 마지막에 `error` 이벤트로 `slow_subscriber`를 알리고 끊는다.
+- `status`, `subscribe`, `inspect` 외에는 온라인에서만 처리한다. 연결은 최대 32개, 명령 큐는 8건, 구독 큐는 각 64건이다. 밀린 구독은 가능하면 마지막에 `error` 이벤트로 `slow_subscriber`를 알리고 끊는다.
 - 기존 Session 지연과 쓰기 제한(기본 간격 1.5초, 분당 10건)을 유지한다. 데몬은 재접속을 포함해 최근 60초간 쓰기 시도 20건까지 허용한다. `KAKAOLAB_WRITES_PER_MINUTE`로 1~20 사이에서 낮출 수 있다. 초과하거나 명령 큐가 차면 `rate_limited`를 반환한다. 응답을 잃은 쓰기는 전달 여부가 불확실하므로 자동 재전송하지 않는다.
 - [Node.js 봇](bot/README.ko.md)은 별도 프로세스로 실행한다. 현재는 본인 계정들만 참여하는 방을 명시적으로 허용해 사용한다. 타인 사칭과 대량 발송은 허용하지 않는다.

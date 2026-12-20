@@ -176,6 +176,10 @@ export class DaemonClient extends EventEmitter {
   /** @param {Id} chatId @param {number} [limit]
    * @returns {Promise<Array<Target & {author_id: Integer, message?: string, hidden: boolean, deleted: boolean}>>} */
   history(chatId, limit = 20) { return this.request('history', { chat_id: chatId, limit }); }
+  /** @param {Id} chatId @param {Id} logId
+   * @returns {Promise<Target & {kind: number, type_name: string, message?: string, attachment: unknown,
+   * hidden: boolean, deleted: boolean, src_log_id?: Integer}>} */
+  inspect(chatId, logId) { return this.request('inspect', { chat_id: chatId, log_id: logId }); }
   /** @param {Id} chatId @param {string} text @returns {Promise<WriteResult>} */
   send(chatId, text) { return this.request('send', { chat_id: chatId, text }); }
   /** @param {Id} chatId @param {Id} logId @param {string} text @returns {Promise<WriteResult>} */

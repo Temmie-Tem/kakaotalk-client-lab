@@ -1,5 +1,6 @@
-use super::commands::{failure, parse, success, Command};
+use super::commands::{failure, inspect, parse, success, Command};
 use loco::local::{check_socket, lock_file, runtime_dir};
+use loco::session::SyncState;
 use serde_json::{json, Value};
 use std::fs::{self, File, Permissions};
 use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
@@ -34,6 +35,7 @@ struct Subscription {
 
 struct Shared {
     state: Value,
+    offline_cache: Arc<SyncState>,
     commands: Option<SyncSender<Job>>,
     subscribers: Vec<Subscriber>,
 }
@@ -58,12 +60,20 @@ impl Shared {
 
 impl Hub {
     pub fn new(state: Value) -> Self {
-        Self(Arc::new(Mutex::new(Shared { state, commands: None, subscribers: vec![] })))
+        Self(Arc::new(Mutex::new(Shared {
+            state, offline_cache: Arc::default(), commands: None, subscribers: vec![],
+        })))
+    }
+
+    pub fn cache_offline(&self, state: &SyncState) {
+        let snapshot = Arc::new(state.clone());
+        self.0.lock().unwrap().offline_cache = snapshot;
     }
 
     // Replace the whole queue at login. Requests must never cross sessions.
     pub fn transition(&self, state: Value, commands: Option<SyncSender<Job>>) {
         let mut guard = self.0.lock().unwrap();
+        if commands.is_some() { guard.offline_cache = Arc::default(); }
         guard.commands = commands;
         guard.publish(&state);
         guard.state = state;
@@ -88,7 +98,12 @@ impl Hub {
         {
             let guard = self.0.lock().unwrap();
             if matches!(command, Command::Status {}) { return success(id, guard.state.clone()); }
-            let Some(tx) = &guard.commands else { return offline() };
+            let Some(tx) = &guard.commands else {
+                let Command::Inspect { chat_id, log_id } = command else { return offline() };
+                let cache = guard.offline_cache.clone();
+                drop(guard);
+                return inspect(id, &cache, chat_id, log_id);
+            };
             match tx.try_send(Job { id, command, reply }) {
                 Err(TrySendError::Full(_)) => return failure(Some(id), "rate_limited", "command queue full"),
                 Err(TrySendError::Disconnected(_)) => return offline(),
@@ -225,6 +240,40 @@ impl Drop for Server {
 mod tests {
     use super::*;
     fn hub() -> Hub { Hub::new(json!({ "event": "state", "state": "connecting" })) }
+
+    #[test]
+    fn inspect_offline_uses_only_this_chat_and_preserves_reply_source_in_events() {
+        use loco::bson::{Document, Value as Bson};
+        use loco::winqt::{MsgPush, Push};
+        let log = Document::new().push("type", Bson::Int32(26))
+            .push("attachment", Bson::String(r#"{"src_logId":9007199254740993,"k":"local"}"#.into()));
+        let row = Document::new().push("chatId", Bson::Int64(7)).push("logId", Bson::Int64(8))
+            .push("chatLog", Bson::Document(log));
+        let msg = MsgPush::parse(&row).unwrap();
+        let mut state = SyncState::default();
+        state.recent_logs.remember(msg.chat_log.clone());
+        let event = crate::events::push(&state, &Push::Msg(msg)).unwrap();
+        assert_eq!(event["chat_log"]["src_log_id"], 9007199254740993_i64);
+        assert!(event["chat_log"].get("attachment").is_none());
+        assert!(!event.to_string().contains("local"));
+
+        let hub = hub();
+        hub.cache_offline(&state);
+        hub.transition(json!({ "state": "backoff" }), None);
+        let input = br#"{"id":1,"cmd":"inspect","args":{"chat_id":7,"log_id":8}}
+{"id":2,"cmd":"inspect","args":{"chat_id":9,"log_id":8}}
+{"id":3,"cmd":"inspect","args":{"chat_id":7,"log_id":0}}
+"#;
+        let mut bytes = vec![];
+        hub.serve_io(&input[..], &mut bytes, || Ok(())).unwrap();
+        let rows: Vec<Value> = bytes.lines().map(|s| serde_json::from_str(&s.unwrap()).unwrap()).collect();
+        let mut expected = event["chat_log"].clone();
+        expected["type_name"] = json!("reply");
+        expected["attachment"] = json!({"src_logId":9007199254740993_i64,"k":"local"});
+        assert_eq!(rows[0], success(1, expected));
+        assert_eq!(rows[1]["error"]["code"], "not_found");
+        assert_eq!(rows[2]["error"]["code"], "bad_request");
+    }
 
     #[test]
     fn multiple_requests_errors_and_offline_status() {
