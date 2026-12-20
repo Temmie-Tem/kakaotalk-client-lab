@@ -4,12 +4,12 @@
 mod h2;
 mod hpack;
 
-use crate::transport::{verified_tls, TimedStream};
+use crate::transport::{tcp, verified_tls, Route, TimedStream, TransportConfig};
 use crate::{Error, Result, Trace};
 use crate::trace::Http;
 use rustls::RootCertStore;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
+use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
 
 const MAX_BODY: usize = 1024 * 1024;
@@ -45,44 +45,60 @@ pub(crate) fn requires_h2(host: &str) -> bool {
     H2_HOSTS.iter().any(|h| host.eq_ignore_ascii_case(h))
 }
 
-fn connect(host: &str) -> Result<(TcpStream, Option<RootCertStore>)> {
-    let addr = (host, 443).to_socket_addrs()?.next().ok_or(INVALID)?;
-    let socket = TcpStream::connect_timeout(&addr, TIMEOUT)?;
-    socket.set_read_timeout(Some(TIMEOUT))?;
-    socket.set_write_timeout(Some(TIMEOUT))?;
-    Ok((socket, None))
-}
-
 type Connector<S> = Box<dyn FnMut(&str) -> Result<(S, Option<RootCertStore>)> + Send>;
 
 /// One lazy, sequential HTTP/2 connection per supported origin. Dropping the
 /// client closes both. HTTP/1.1 connections are never cached.
 pub struct Client<S: TimedStream = TcpStream> {
     connect: Connector<S>,
+    proxy: Option<SocketAddr>,
     connections: [Option<h2::Connection<S>>; H2_HOSTS.len()],
 }
 
 impl Default for Client {
-    fn default() -> Self { Self::with_connector(connect) }
+    fn default() -> Self { Self::with_transport(TransportConfig::default()) }
+}
+
+impl Client {
+    pub fn with_transport(config: TransportConfig) -> Self {
+        Self::with_dialer(config, tcp)
+    }
 }
 
 impl<S: TimedStream> Client<S> {
+    /// Inject the raw TCP dialer, retaining CONNECT, TLS and connection reuse.
+    pub fn with_dialer(
+        config: TransportConfig,
+        mut dial: impl FnMut(SocketAddr) -> std::io::Result<S> + Send + 'static,
+    ) -> Self {
+        let proxy = config.http_proxy();
+        let mut client = Self::with_connector(move |host| {
+            let route = Route::new(host, 443, proxy)?;
+            Ok((route.open(&mut dial)?, config.roots()))
+        });
+        client.proxy = proxy;
+        client
+    }
+
     /// Supply connected streams and optional replacement roots for local fixtures.
     /// HTTP/2 sets the read deadline. The connector must bound writes.
     pub fn with_connector(
         connect: impl FnMut(&str) -> Result<(S, Option<RootCertStore>)> + Send + 'static,
     ) -> Self {
-        Self { connect: Box::new(connect), connections: [None, None] }
+        Self { connect: Box::new(connect), proxy: None, connections: [None, None] }
     }
 
     pub fn send(&mut self, request: &Request<'_>) -> Result<Response> {
         let headers = request.wire_headers()?;
+        let trace = Trace::current(request).map(|t| match self.proxy {
+            Some(addr) => t.via(addr, format!("{}:443", request.host)),
+            None => t,
+        });
         let Some(index) = H2_HOSTS.iter().position(|h| request.host.eq_ignore_ascii_case(h)) else {
             let (stream, roots) = (self.connect)(request.host)?;
-            let trace = Trace::current(request).map(|t| (t, stream.remote_addr()));
+            let trace = trace.map(|t| (t, stream.remote_addr()));
             return request.exchange(stream, roots, &headers, trace);
         };
-        let trace = Trace::current(request);
         let slot = &mut self.connections[index];
         // Only replace an old connection *before* handing it a request.
         if slot.as_mut().is_some_and(|conn| !conn.reusable(trace.as_ref())) {
@@ -180,10 +196,7 @@ impl<'a> Request<'a> {
 
     /// Standalone exchange. Use Client or Session::send_http for reuse.
     pub fn send(&self) -> Result<Response> {
-        let bytes = self.wire_headers()?;
-        let (socket, roots) = connect(self.host)?;
-        let trace = Trace::current(self).map(|t| (t, socket.remote_addr()));
-        self.exchange(socket, roots, &bytes, trace)
+        Client::default().send(self)
     }
 
     /// An already connected, timeout-configured stream, e.g. a local TLS fixture.
@@ -227,7 +240,7 @@ fn line(reader: &mut impl BufRead, remaining: &mut usize) -> Result<String> {
     String::from_utf8(buf).map_err(|_| INVALID)
 }
 
-fn fields(reader: &mut impl BufRead, budget: &mut usize) -> Result<Vec<(String, String)>> {
+pub(crate) fn fields(reader: &mut impl BufRead, budget: &mut usize) -> Result<Vec<(String, String)>> {
     let mut headers = Vec::new();
     loop {
         let row = line(reader, budget)?;
@@ -246,19 +259,25 @@ fn append(reader: &mut impl Read, body: &mut Vec<u8>, size: usize) -> Result<()>
     Ok(())
 }
 
+pub(crate) fn status_line(reader: &mut impl BufRead, budget: &mut usize) -> Result<u16> {
+    let row = line(reader, budget)?;
+    if row.bytes().any(|b| b.is_ascii_control() && b != b'\t') {
+        return Err(INVALID);
+    }
+    let mut parts = row.splitn(3, ' ');
+    if !matches!(parts.next(), Some("HTTP/1.1" | "HTTP/1.0")) { return Err(INVALID); }
+    let code = parts.next().filter(|s| s.len() == 3).ok_or(INVALID)?;
+    let status: u16 = code.parse().map_err(|_| INVALID)?;
+    if !(100..600).contains(&status) { return Err(INVALID); }
+    Ok(status)
+}
+
 fn parse(stream: impl Read) -> Result<Response> {
     let mut reader = BufReader::new(stream);
     let mut budget = MAX_METADATA;
     let (status, headers) = loop {
-        let row = line(&mut reader, &mut budget)?;
-        if row.bytes().any(|b| b.is_ascii_control() && b != b'\t') {
-            return Err(INVALID);
-        }
-        let mut parts = row.splitn(3, ' ');
-        if !matches!(parts.next(), Some("HTTP/1.1" | "HTTP/1.0")) { return Err(INVALID); }
-        let code = parts.next().filter(|s| s.len() == 3).ok_or(INVALID)?;
-        let status: u16 = code.parse().map_err(|_| INVALID)?;
-        if !(100..600).contains(&status) || status == 101 { return Err(INVALID); }
+        let status = status_line(&mut reader, &mut budget)?;
+        if status == 101 { return Err(INVALID); }
         let headers = fields(&mut reader, &mut budget)?;
         if status >= 200 { break (status, headers); }
     };

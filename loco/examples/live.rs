@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use loco::bson::Value;
 use loco::profile::WIN_QT;
 use loco::session::{Session, SessionConfig, SyncState};
+use loco::transport::TransportConfig;
 use loco::winqt::{display_text, display_url, validate_text, CallKind, EmoticonSpec, Push};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -92,7 +93,11 @@ fn parse_mode(args: &[String], configured_chat: impl FnOnce() -> Result<i64>) ->
             "--emoticon <chat_id> <path> [text]]\n",
             "Media sends require KAKAOLAB_CHAT_ID. Share text (1) or photos (2). Edit or delete only your own cached messages. ",
             "Send only owned 360x360 type-20 emoticons. Large emoticons are receive-only.\n",
-            "Optional KAKAOLAB_TRACE=<path> appends private JSONL (messages, IDs and URLs). Never commit it."
+            "Optional KAKAOLAB_TRACE=<path> appends private JSONL (messages, IDs and URLs). Never commit it.\n",
+            "Local debugging only (the proxy may see credentials and messages):\n",
+            "  KAKAOLAB_PROXY=host:port  HTTP CONNECT via 127.0.0.1, [::1] or localhost\n",
+            "  KAKAOLAB_PROXY_LOCO=1     also tunnel LOCO via that proxy (default off)\n",
+            "  KAKAOLAB_CA=<path>        add trusted PEM roots to WebPKI for all TLS"
         ).into()),
     }
 }
@@ -318,8 +323,20 @@ fn run(session: &mut Session, mode: Mode, path: &Path, user: i64) -> Result<()> 
 
 fn live() -> Result<()> {
     let mode = mode()?;
+    let proxy = env::var_os("KAKAOLAB_PROXY");
+    let proxy = proxy.as_deref().map(|s| s.to_str().ok_or(loco::Error::InvalidProxy)).transpose()?;
+    let proxy_loco = match env::var("KAKAOLAB_PROXY_LOCO").as_deref() {
+        Ok("1") => true,
+        Ok("0") | Err(env::VarError::NotPresent) => false,
+        _ => return Err("KAKAOLAB_PROXY_LOCO must be 0 or 1".into()),
+    };
+    let ca = env::var_os("KAKAOLAB_CA");
+    let transport = TransportConfig::new(proxy, proxy_loco, ca.as_deref().map(Path::new))?;
     let path = PathBuf::from(env::var_os("KAKAOLAB_SESSION").ok_or("KAKAOLAB_SESSION is unset")?);
     let mut cfg = SessionConfig::from_file(WIN_QT, &path)?;
+    if proxy.is_some() || ca.is_some() {
+        cfg.set_transport(transport);
+    }
     if let Some(path) = env::var_os("KAKAOLAB_TRACE") {
         cfg.enable_trace(Path::new(&path))?;
     }

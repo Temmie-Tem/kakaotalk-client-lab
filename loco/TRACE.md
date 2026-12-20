@@ -10,6 +10,19 @@ appends one compact JSON object and a newline per event, then flushes. It create
 files with mode 0600 and rejects existing files with group or other permissions.
 Opening errors stop setup. Write errors go to stderr and do not trigger retries.
 
+## Local proxy debugging
+
+In `live`, set `KAKAOLAB_PROXY=127.0.0.1:8080` for regular-mode HTTP CONNECT
+on all HTTP traffic, including renewal. Only `127.0.0.1`, `localhost` (IPv4)
+and `[::1]` are accepted. Add `KAKAOLAB_PROXY_LOCO=1` to tunnel LOCO as well.
+`KAKAOLAB_CA=/path/to/ca.pem` adds PEM roots to WebPKI for **all** TLS,
+including direct connections. TLS still verifies the original server name.
+Only use a trusted test proxy and CA. The proxy can see unmasked credentials
+and messages. Keep its data private and unset these options after testing.
+
+For tunneled events, `remote` is the proxy socket address and `proxied_to`
+is the CONNECT destination (`host:port`), which can differ from LOCO SNI.
+
 ## JSONL records
 
 Each line has `event`, `direction` (`send` or `recv`, from the client), `ts`

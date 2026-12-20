@@ -9,7 +9,7 @@ pub use sync::{BotList, MsgIdCounter, ReactionState, RecentLogs, SyncState, RECE
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{self, ErrorKind};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::{SocketAddr, TcpStream};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -17,7 +17,7 @@ use rustls::RootCertStore;
 
 use crate::bson::{Document, Value};
 use crate::profile::ClientProfile;
-use crate::transport::{LocoConn, TimedStream, TlsTarget};
+use crate::transport::{tcp, LocoConn, Route, TimedStream, TlsTarget, TransportConfig};
 use crate::winqt::token::{Renewal, SessionFile};
 use crate::winqt::{
     self, ChatLog, EmoticonSpec, ForwardReply, LoginList, Push, ReplySource, WriteReply,
@@ -121,6 +121,7 @@ pub struct SessionConfig {
     /// Receives credentials and file data. Override only for trusted offline fixtures.
     pub media_transport: HttpTransport,
     trace: Option<crate::Trace>,
+    loco_proxy: Option<SocketAddr>,
     /// None resolves the ticket service at login time.
     pub checkin_target: Option<TlsTarget>,
     pub loco_sni: String,
@@ -148,6 +149,31 @@ impl SessionConfig {
         Ok(cfg)
     }
 
+    /// Install the built-in transports for HTTP (including file-backed renewal)
+    /// and LOCO. This replaces the media and renewal callbacks.
+    pub fn set_transport(&mut self, config: TransportConfig) {
+        self.set_transport_with_http_dialer(config, tcp);
+    }
+
+    /// As in set_transport, with a raw HTTP dialer for local fixtures. Keep
+    /// renewal separate so a media callback never receives refresh credentials.
+    pub fn set_transport_with_http_dialer<S: TimedStream + Send + 'static>(
+        &mut self,
+        config: TransportConfig,
+        dial: impl FnMut(SocketAddr) -> io::Result<S> + Clone + Send + 'static,
+    ) {
+        self.loco_proxy = config.loco_proxy();
+        self.root_store = config.roots();
+        let client = || -> HttpTransport {
+            let mut client = crate::http::Client::with_dialer(config.clone(), dial.clone());
+            Box::new(move |request| client.send(request))
+        };
+        if let Some(renewal) = &mut self.renewal {
+            renewal.network = Some(client());
+        }
+        self.media_transport = client();
+    }
+
     /// Append local diagnostics containing private messages, URLs and identifiers.
     /// Never commit or share the trace file.
     pub fn enable_trace(&mut self, path: &std::path::Path) -> io::Result<()> {
@@ -157,7 +183,7 @@ impl SessionConfig {
 
     /// HTTP only. Returns whether the refresh token changed.
     pub fn renew_token(&mut self) -> Result<bool> {
-        let renewal = self.renewal.as_ref().ok_or(Error::Malformed("missing refresh_token"))?;
+        let renewal = self.renewal.as_mut().ok_or(Error::Malformed("missing refresh_token"))?;
         let (access, rotated) = renewal.renew(self.trace.as_ref())?;
         self.oauth_token = access;
         Ok(rotated)
@@ -171,6 +197,7 @@ impl SessionConfig {
             oauth_token,
             renewal: None,
             trace: None,
+            loco_proxy: None,
             media_transport: {
                 let mut client = crate::http::Client::default();
                 Box::new(move |request| client.send(request))
@@ -187,17 +214,6 @@ impl SessionConfig {
             write_limits: WriteLimits::default(),
         }
     }
-}
-
-fn target(host: &str, port: u16, server_name: String) -> Result<TlsTarget> {
-    let connect_addr = (host, port)
-        .to_socket_addrs()?
-        .next()
-        .ok_or(Error::Malformed("empty address list"))?;
-    Ok(TlsTarget {
-        connect_addr,
-        server_name,
-    })
 }
 
 fn check_reply(packet: &Packet, method: &str) -> Result<()> {
@@ -248,6 +264,7 @@ impl Control {
 
 pub struct Session<S: TimedStream = TcpStream> {
     conn: LocoConn<S>,
+    trace: Option<crate::Trace>,
     renewal: Option<Renewal>,
     media: media::Client,
     queued: VecDeque<Push>,
@@ -268,7 +285,7 @@ pub struct Session<S: TimedStream = TcpStream> {
 impl Session {
     /// Return the authenticated session and the LOGINLIST reply body.
     pub fn login(cfg: SessionConfig) -> Result<(Self, Document)> {
-        Self::login_with(cfg, LocoConn::connect)
+        Self::login_with_dialer(cfg, tcp)
     }
 }
 
@@ -278,13 +295,47 @@ impl<S: TimedStream> Session<S> {
         cfg: SessionConfig,
         mut connect: impl FnMut(TlsTarget, Option<RootCertStore>) -> io::Result<LocoConn<S>>,
     ) -> Result<(Self, Document)> {
-        let checkin_target = match cfg.checkin_target {
-            Some(target) => target,
-            None => target(CHECKIN_NAME, 995, CHECKIN_NAME.into())?,
+        // A pre-established TLS connection cannot perform a plaintext CONNECT.
+        if cfg.loco_proxy.is_some() {
+            return Err(Error::Malformed("LOCO proxy requires a raw dialer"));
+        }
+        Self::login_routed(cfg, |route, server_name, roots| {
+            Ok(connect(TlsTarget { connect_addr: route.addr, server_name }, roots)?)
+        })
+    }
+
+    /// Inject only the underlying socket. Both legs still perform any configured
+    /// CONNECT handshake before the normal verified TLS handshake.
+    pub fn login_with_dialer(
+        cfg: SessionConfig,
+        mut dial: impl FnMut(SocketAddr) -> io::Result<S>,
+    ) -> Result<(Self, Document)> {
+        Self::login_routed(cfg, |route, server_name, roots| {
+            Ok(LocoConn::from_stream(route.open(&mut dial)?, server_name, roots)?)
+        })
+    }
+
+    fn login_routed(
+        cfg: SessionConfig,
+        mut connect: impl FnMut(&Route, String, Option<RootCertStore>) -> Result<LocoConn<S>>,
+    ) -> Result<(Self, Document)> {
+        let (checkin, name) = match cfg.checkin_target {
+            Some(target) => (
+                Route::from_addr(target.connect_addr, cfg.loco_proxy),
+                target.server_name,
+            ),
+            None => (Route::new(CHECKIN_NAME, 995, cfg.loco_proxy)?, CHECKIN_NAME.into()),
+        };
+        let mut leg = |route: &Route, name: String| -> Result<LocoConn<S>> {
+            let mut conn = connect(route, name, cfg.root_store.clone())?;
+            conn.trace = cfg.trace.clone().map(|t| match &route.proxied_to {
+                Some(authority) => t.via(route.addr, authority.clone()),
+                None => t,
+            });
+            Ok(conn)
         };
         let mut open = || -> Result<LocoConn<S>> {
-            let mut ticket = connect(checkin_target.clone(), cfg.root_store.clone())?;
-            ticket.trace = cfg.trace.clone();
+            let mut ticket = leg(&checkin, name.clone())?;
             let body = winqt::checkin(&cfg.profile, cfg.user_id);
             let request = ticket.next_request("CHECKIN", body.encode());
             ticket.send(&request)?;
@@ -295,8 +346,8 @@ impl<S: TimedStream> Session<S> {
             check_reply(&reply, "CHECKIN")?;
             let (host, port) = winqt::checkin_endpoint(&reply.body)?;
             drop(ticket);
-            let mut conn = connect(target(&host, port, cfg.loco_sni.clone())?, cfg.root_store.clone())?;
-            conn.trace = cfg.trace.clone();
+            let route = Route::new(&host, port, cfg.loco_proxy)?;
+            let mut conn = leg(&route, cfg.loco_sni.clone())?;
             conn.set_next_request_id(2);
             Ok(conn)
         };
@@ -308,6 +359,7 @@ impl<S: TimedStream> Session<S> {
         };
         let mut session = Self {
             conn: open()?,
+            trace: cfg.trace.clone(),
             renewal: cfg.renewal,
             media: media::Client {
                 profile: cfg.profile,
@@ -357,7 +409,7 @@ impl<S: TimedStream> Session<S> {
         // reply interleaved with login may fail with the same status code.
         let id = session.send("LOGINLIST", &login.to_document(&cfg.profile))?;
         let (_, reply) = session.wait_matching(&[(id, "LOGINLIST")], Instant::now() + REPLY_TIMEOUT)?;
-        let reply = match (check_reply(&reply, "LOGINLIST"), &session.renewal) {
+        let reply = match (check_reply(&reply, "LOGINLIST"), &mut session.renewal) {
             (Ok(()), _) => reply,
             // [추정] Older clients treat -950 as expiration. Not observed on win_qt.
             (Err(Error::Status(-950)), Some(renewal)) => {
@@ -386,8 +438,8 @@ impl<S: TimedStream> Session<S> {
     /// refresh token rotated. No automatic timer or HTTP request replay.
     pub fn renew_token(&mut self) -> Result<bool> {
         self.active()?;
-        let renewal = self.renewal.as_ref().ok_or(Error::Malformed("missing refresh_token"))?;
-        let (access, rotated) = renewal.renew(self.conn.trace.as_ref())?;
+        let renewal = self.renewal.as_mut().ok_or(Error::Malformed("missing refresh_token"))?;
+        let (access, rotated) = renewal.renew(self.trace.as_ref())?;
         self.media.access = access;
         Ok(rotated)
     }

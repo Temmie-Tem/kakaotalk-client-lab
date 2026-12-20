@@ -90,7 +90,9 @@ pub struct Renewal {
     profile: ClientProfile,
     user_id: i64,
     duuid: String,
-    /// Injectable for offline tests. Receives credentials, use only a trusted transport.
+    pub(crate) network: Option<crate::session::HttpTransport>,
+    /// Offline fixture used when no explicit network transport was installed.
+    /// Receives credentials, use only a trusted transport.
     pub transport: fn(&Request<'_>) -> Result<Response>,
 }
 
@@ -101,11 +103,12 @@ impl Renewal {
             profile,
             user_id: data.user_id,
             duuid: data.duuid.clone(),
+            network: None,
             transport: |req| req.send(),
         }
     }
 
-    pub(crate) fn renew(&self, trace: Option<&crate::Trace>) -> Result<(String, bool)> {
+    pub(crate) fn renew(&mut self, trace: Option<&crate::Trace>) -> Result<(String, bool)> {
         // Reserve the replacement before spending a rotating credential. Concurrent
         // writers using the same path cannot send the same refresh token.
         let mut name = self.path.as_os_str().to_owned();
@@ -127,9 +130,10 @@ impl Renewal {
             let refresh = data.refresh_token.as_deref().filter(|s| !s.trim().is_empty())
                 .ok_or(Error::Malformed("missing refresh_token"))?;
             let req = request(&self.profile, &data.oauth_token, &data.duuid, refresh);
+            let send = self.network.as_deref_mut().unwrap_or(&mut self.transport);
             let response = match trace {
-                Some(t) => t.dispatch(&req, self.transport),
-                None => (self.transport)(&req),
+                Some(t) => t.dispatch(&req, send),
+                None => send(&req),
             }?;
             if response.status != 200 {
                 return Err(Error::HttpStatus(response.status));

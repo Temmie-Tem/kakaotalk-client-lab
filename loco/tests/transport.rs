@@ -172,3 +172,5 @@ mod http;
 mod harness;
 #[path = "common/upload.rs"]
 mod upload;
+#[path = "common/proxy.rs"]
+mod proxy;

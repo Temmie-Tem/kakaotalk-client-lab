@@ -9,6 +9,10 @@ use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 
 use crate::{Error, Packet, Producer};
 
+mod proxy;
+pub use proxy::TransportConfig;
+pub(crate) use proxy::{tcp, Route};
+
 #[derive(Clone)]
 pub struct TlsTarget {
     pub connect_addr: SocketAddr,
@@ -96,10 +100,7 @@ impl LocoConn {
         target: TlsTarget,
         root_store: impl Into<Option<RootCertStore>>,
     ) -> io::Result<Self> {
-        let timeout = Duration::from_secs(30);
-        let socket = TcpStream::connect_timeout(&target.connect_addr, timeout)?;
-        socket.set_read_timeout(Some(timeout))?;
-        socket.set_write_timeout(Some(timeout))?;
+        let socket = tcp(target.connect_addr)?;
         Self::from_stream(socket, target.server_name, root_store)
     }
 

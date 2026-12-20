@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 #[derive(Clone)]
-pub(crate) struct Trace(Arc<Sink>);
+pub(crate) struct Trace(Arc<Sink>, Option<Arc<(SocketAddr, String)>>);
 
 struct Sink {
     file: Mutex<File>,
@@ -58,7 +58,12 @@ impl Trace {
         }
         Ok(Self(Arc::new(Sink {
             file: Mutex::new(file), duuid: duuid.into(), start: Instant::now(), epoch: wall(),
-        })))
+        }), None))
+    }
+
+    pub(crate) fn via(mut self, peer: SocketAddr, authority: String) -> Self {
+        self.1 = Some(Arc::new((peer, authority)));
+        self
     }
 
     pub(crate) fn dispatch(
@@ -88,6 +93,10 @@ impl Trace {
 
     // Timestamp the observation before conversion or hashing a large upload.
     fn event(&self, event: &str, direction: &str, mut fields: Json) -> Json {
+        if let Some(route) = &self.1 {
+            fields["remote"] = json!(route.0);
+            fields["proxied_to"] = json!(route.1);
+        }
         fields["event"] = event.into();
         fields["direction"] = direction.into();
         fields["ts"] = wall().into();
