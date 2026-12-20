@@ -64,7 +64,9 @@ M은 서버가 알려 준 최신 위치와 앱이 저장을 마친 위치를 따
 
 - **[관찰]** 휴대전화에서 보낸 링크·미니(1), 영상(3), 연락처(4), 음성(5), 프로필(17), 파일(18), 묶음 사진(27), 지도(100)와 선물 카드(71)의 수신 첨부를 확인했다(`loco/vectors/winqt_types_received.json` notes, `loco/vectors/winqt_cards.json` notes.gift, `spec/LOCO.ko.md` §17). 단건 사진 공유 후 GETTRAILER도 확인했다(`loco/vectors/winqt_forward.json` notes.pc_forward_send).
 - **[관찰]** PC 묶음 사진은 MSHIP, 파일은 SHIP이었고 두 건 모두 `rd=true` 뒤 HTTP 업로드 → WRITEMEDIA → NOTIREAD였다. 묶음 사진은 사진별 GETTRAILER가 이어졌다. 파일 공지는 talkboard HTTP와 FEED 29 → CHGMOMETAS까지 확인했다(`loco/vectors/winqt_media_send.json` notes.mship, notes.file_send, notes.notice_push, http.notice_file).
-- **TODO** prepare·offset-up과 talkboard 공지 HTTP는 요청·응답 본문 전체를 상세히 확보하지 못했다. 현재 경로와 본문 요약만 있다(`loco/vectors/winqt_media_send.json` http.multiphoto, http.notice_file). 업로드와 공지 API 호출은 구현하지 않았다.
+- **[관찰]** 단건 사진은 SHIP 2 → prepare·업로드 → WRITEMEDIA 2의 `photo` 문서까지 메모로 확인했다. 전체 LOCO 프레임은 없다. 사진 3건과 파일 1건의 HTTP 응답에서 `hfac=uploadKey` 연결을 확인했다(`loco/vectors/winqt_upload.json` notes.single_photo, notes.writemedia_link).
+- **미확인** `size > chunkSize`의 분할 전송, `offset > 0`, `finalize=false`, `needReady=true` 후속 절차는 표본이 없다. 구현은 분할·ready가 필요하면 업로드 전에 중단한다. 공식 HTTP/2 SETTINGS 값·순서와 의사 헤더 순서도 프록시에서 보이지 않는다(`winqt_upload.json` notes.unknown).
+- **검증 대기** 사진·파일 발신은 로컬 TLS와 벡터로 검증했다. 실서버 업로드, 단건 사진의 전체 프레임·읽음 순서, talkboard 공지 API는 미검증이다. 공지 등록은 구현하지 않았다(`winqt_media_send.json` http.notice_file).
 
 | 우선순위·대상 | 참조 근거와 남은 판별점 |
 |---|---|

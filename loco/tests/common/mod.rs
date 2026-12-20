@@ -14,6 +14,10 @@ pub const EPERM: i32 = 1;
 pub const TIMEOUT: Duration = Duration::from_secs(10);
 
 pub fn server(cert_name: &str, roots: &mut RootCertStore) -> ServerConnection {
+    server_alpn(cert_name, roots, vec![])
+}
+
+pub fn server_alpn(cert_name: &str, roots: &mut RootCertStore, protocols: Vec<Vec<u8>>) -> ServerConnection {
     let identity = rcgen::generate_simple_self_signed(vec![cert_name.to_owned()]).unwrap();
     let cert = identity.cert.der().clone();
     let key = PrivatePkcs8KeyDer::from(identity.key_pair.serialize_der());
@@ -21,12 +25,13 @@ pub fn server(cert_name: &str, roots: &mut RootCertStore) -> ServerConnection {
     // Match the client: only ring is vendored, without post-quantum groups.
     #[expect(deprecated)]
     let provider = rustls::crypto::ring::default_provider();
-    let config = ServerConfig::builder_with_provider(provider.into())
+    let mut config = ServerConfig::builder_with_provider(provider.into())
         .with_safe_default_protocol_versions()
         .unwrap()
         .with_no_client_auth()
         .with_single_cert(vec![cert], key.into())
         .unwrap();
+    config.alpn_protocols = protocols;
     ServerConnection::new(config.into()).unwrap()
 }
 

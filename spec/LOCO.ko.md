@@ -503,11 +503,21 @@
 
 [추정] 표시할 때 묶음 사진은 존재하는 배열 중 가장 짧은 길이까지만 묶고 길이 차이를 알린다. 지도는 플랫폼별 첫 링크를 보존한다. URL은 호스트와 경로만 표시하고 선물 식별자와 프로필 허용값은 출력하지 않는다(`winqt_types_received.json` notes.multiphoto, notes.location, notes.profile, `winqt_cards.json` notes.gift).
 
-## 18. 묶음 사진·파일 발신
+## 18. 사진·파일 발신
+
+- [관찰] 사진 한 장은 SHIP `{c,cs,e,s,t:2}` → HTTP 준비·업로드 → WRITEMEDIA `{chatId,extra,msg,msgId,photo,scope,type:2}` 순이다. `photo`는 `{height,hfac,resource,resourceType,width}` 문서다. 전체 프레임은 없어 필드와 순서만 대조했다(`winqt_upload.json` notes.single_photo).
 
 - [관찰] 묶음 사진은 MSHIP `{c,csl,el,sl,t:27}` → `rd=true`와 빈 배열들 → 사진별 HTTP prepare·offset-up → WRITEMEDIA → NOTIREAD → 사진별 GETTRAILER 순이다. `csl,el,sl`은 각각 SHA-1 문자열, 확장자, 바이트 수(i32) 배열이다. WRITEMEDIA 키는 `chatId,extra,msg,msgId,photos,scope,type` 순이며 각 사진은 `height,hfac,resource,resourceType="vk",width` 순이다. GETTRAILER 순서는 메모에만 있다(`winqt_media_send.json` notes.mship, http.multiphoto, 프레임 92~94).
 - [관찰] 파일은 SHIP `{c,cs,e,s,t:18}` → `rd=true` → HTTP 준비·업로드 → WRITEMEDIA → NOTIREAD까지 관찰했다. WRITEMEDIA 키는 `chatId,extra,file,msg,msgId,scope,type` 순이고 `file`은 `hfac,name,resource,resourceType="vk"` 순이다(`winqt_media_send.json` notes.file_send, 프레임 99~101).
 - [관찰] 두 WRITEMEDIA 모두 `chatId`는 i64, `extra`와 `msg`는 빈 문자열, `scope`는 1이다. `msgId`는 i32로 813427151 → 813427152였다(`winqt_media_send.json` notes.mship, notes.file_send, notes.counter, 요청 93·100).
+
+### 18.1. HTTP 전송과 업로드 결과 연결
+
+- [관찰] talk-pilsner는 HTTP/2, Kage 업로드는 HTTP/1.1이다. 일반 헤더는 `accept: */*`, 본문이 있으면 `content-type`, `authorization: <access_token>-<duuid>`, `talk-agent: win_qt/<appVer>`, `talk-language: ko`, 본문이 있으면 `content-length` 순이다. rx/do는 본문이 비어 있다. User-Agent와 Accept-Encoding은 없었다(`winqt_upload.json` pilsner_headers, upload).
+- [추정] 구현은 talk-pilsner와 talkboard에 ALPN `h2`만 제시하고 협상 실패 시 중단한다. 연결마다 스트림 1을 쓰며 SETTINGS는 `ENABLE_PUSH=0` 외 기본값, 의사 헤더 순서는 `:method, :scheme, :authority, :path`로 정했다. 프록시 기록으로 공식 설정과 순서를 확인할 수 없다(`winqt_upload.json` notes.unknown). katalk 토큰 갱신과 Kage 업로드는 HTTP/1.1을 유지한다.
+- [관찰] `rd=true` 뒤 파일별로 POST `/messaging/files/v1/prepare`에 공백 없는 JSON `{chatId,extension,mediaType,size}`를 보낸다. 사진은 `image`, 파일은 `file`이다. 반환된 서명 URL을 그대로 써서 Kage에 POST한다. 헤더는 Host, Accept, Content-Length, Content-Type 순이다. multipart 경계는 하이픈 24개와 영숫자 22개이며 `offset=0` 뒤에 `file_1`을 넣는다. 업로드 파일명은 영숫자 12자와 확장자로 만든다(`winqt_upload.json` prepare, upload).
+- [관찰] 업로드 응답은 `msg="ok"`와 `info[]`다. WRITEMEDIA의 `hfac`는 prepare의 `uploadKey`이고 `resource`, `resourceType`도 prepare 값을 쓴다. 파일의 `name`은 원래 파일명이다(`winqt_upload.json` notes.order, notes.writemedia_link, `winqt_media_send.json` 요청 100).
+- [추정] 구현은 일반 발신의 ACTION·선택 대기와 발신 제한을 적용한다. 입력 순서대로 준비와 업로드를 한 쌍씩 마치고 WRITEMEDIA 한 건의 응답을 확인한 뒤 NOTIREAD를 보낸다. `live`의 `--send-photo <path>`는 반복할 수 있고 `--send-file <path>`는 파일 하나만 받는다. 두 모드 모두 `KAKAOLAB_CHAT_ID`로 지정한 방만 사용한다.
 
 ## 19. 미니 이모티콘 반응
 

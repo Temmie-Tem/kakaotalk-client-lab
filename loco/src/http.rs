@@ -1,5 +1,8 @@
-//! One HTTP/1.1 exchange per verified TLS connection. No redirects or retries.
+//! One HTTP/1.1 or HTTP/2 exchange per verified TLS connection. No redirects or retries.
 //! Request and response deliberately have no Debug implementation.
+
+mod h2;
+mod hpack;
 
 use crate::transport::verified_tls;
 use crate::{Error, Result};
@@ -17,8 +20,8 @@ pub struct Request<'a> {
     pub method: &'a str,
     pub host: &'a str,
     pub path: &'a str,
-    /// Include Connection: close here when desired on the wire. Host and
-    /// Content-Length may be positioned explicitly, otherwise they bookend the list.
+    /// HTTP/1.1 adds Host and Content-Length if omitted. For HTTP/2, supply
+    /// lowercase regular fields only. Their order is preserved.
     pub headers: Vec<(&'a str, String)>,
     pub body: Vec<u8>,
 }
@@ -35,20 +38,23 @@ fn valid_field(name: &str, value: &str) -> bool {
         && value.bytes().all(|b| b == b'\t' || !b.is_ascii_control())
 }
 
+fn requires_h2(host: &str) -> bool {
+    ["talk-pilsner.kakao.com", "talkboard.kakao.com"].iter().any(|h| host.eq_ignore_ascii_case(h))
+}
+
 impl<'a> Request<'a> {
-    /// Default to explicit connection close. A caller matching an exact
-    /// header list can replace the headers without implicit additions.
+    /// HTTP/1.1 defaults to explicit connection close. HTTP/2 has no such field.
     pub fn new(method: &'a str, host: &'a str, path: &'a str, body: Vec<u8>) -> Self {
         Self {
             method,
             host,
             path,
             body,
-            headers: vec![("Connection", "close".into())],
+            headers: if requires_h2(host) { vec![] } else { vec![("Connection", "close".into())] },
         }
     }
 
-    pub fn serialize(&self) -> Result<Vec<u8>> {
+    fn validate(&self) -> Result<()> {
         if !matches!(self.method, "GET" | "POST")
             || !self.path.starts_with('/')
             || !self.path.bytes().all(|b| b.is_ascii_graphic())
@@ -57,9 +63,30 @@ impl<'a> Request<'a> {
         {
             return Err(INVALID);
         }
-        if self.body.len() > MAX_BODY {
+        // SHIP sizes are i32. The server's chunkSize gates actual uploads.
+        // Keep the independent 1 MiB response budget, even for Kage.
+        let limit = if self.host == "kage.talk.kakao.com" {
+            i32::MAX as usize + MAX_METADATA
+        } else {
+            MAX_BODY
+        };
+        if self.body.len() > limit {
             return Err(Error::BodyTooLarge);
         }
+        Ok(())
+    }
+
+    /// HTTP/1.1 only. HTTP/2 framing depends on peer settings.
+    pub fn serialize(&self) -> Result<Vec<u8>> {
+        if requires_h2(self.host) { return Err(Error::H2Required); }
+        let mut out = self.wire_headers()?;
+        out.extend_from_slice(&self.body);
+        Ok(out)
+    }
+
+    fn wire_headers(&self) -> Result<Vec<u8>> {
+        self.validate()?;
+        if requires_h2(self.host) { return h2::headers(self); }
         let mut out = format!("{} {} HTTP/1.1\r\n", self.method, self.path).into_bytes();
         let length = self.body.len().to_string();
         let mut has_length = false;
@@ -89,12 +116,11 @@ impl<'a> Request<'a> {
         }
         out.extend_from_slice(b"\r\n");
         if out.len() > MAX_METADATA { return Err(Error::BufferTooLarge); }
-        out.extend_from_slice(&self.body);
         Ok(out)
     }
 
     pub fn send(&self) -> Result<Response> {
-        let bytes = self.serialize()?;
+        let bytes = self.wire_headers()?;
         let addr = (self.host, 443).to_socket_addrs()?.next().ok_or(INVALID)?;
         let socket = TcpStream::connect_timeout(&addr, TIMEOUT)?;
         socket.set_read_timeout(Some(TIMEOUT))?;
@@ -104,7 +130,7 @@ impl<'a> Request<'a> {
 
     /// An already connected, timeout-configured stream, e.g. a local TLS fixture.
     pub fn send_over(&self, stream: impl Read + Write, roots: RootCertStore) -> Result<Response> {
-        self.exchange(stream, Some(roots), &self.serialize()?)
+        self.exchange(stream, Some(roots), &self.wire_headers()?)
     }
 
     fn exchange(
@@ -113,10 +139,28 @@ impl<'a> Request<'a> {
         roots: Option<RootCertStore>,
         bytes: &[u8],
     ) -> Result<Response> {
-        let mut tls = verified_tls(stream, self.host.into(), roots)?;
-        tls.write_all(bytes)?;
-        tls.flush()?;
-        let result = parse(&mut tls);
+        let h2 = requires_h2(self.host);
+        let alpn = if h2 { vec![b"h2".to_vec()] } else { vec![] };
+        let mut tls = verified_tls(stream, self.host.into(), roots, alpn).map_err(|e| {
+            use rustls::{AlertDescription, Error as TlsError};
+            let reason = e.get_ref().and_then(|cause| cause.downcast_ref::<TlsError>());
+            if h2 && matches!(reason, Some(TlsError::AlertReceived(AlertDescription::NoApplicationProtocol)
+                | TlsError::NoApplicationProtocol))
+            {
+                Error::H2Required
+            } else {
+                Error::from(e)
+            }
+        })?;
+        let result = if h2 {
+            if tls.conn.alpn_protocol() != Some(b"h2") { return Err(Error::H2Required); }
+            h2::exchange(&mut tls, bytes, &self.body)
+        } else {
+            tls.write_all(bytes)?;
+            tls.write_all(&self.body)?;
+            tls.flush()?;
+            parse(&mut tls)
+        };
         tls.conn.send_close_notify();
         let _ = tls.flush();
         result

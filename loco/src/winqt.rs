@@ -7,13 +7,14 @@ mod edit;
 mod emoticon;
 mod flat_json;
 mod forward;
-mod media;
+pub(crate) mod media;
 mod meta;
 mod openchat;
 mod reaction;
 mod readstate;
 mod reply;
 pub mod token;
+pub(crate) mod upload;
 
 pub use attachment::{
     display_text, display_url, Attachment, Layout, Mention, MiniEmoji, MiniEmojis, MultiPhoto, Photo,
@@ -25,10 +26,10 @@ pub use edit::{deletemsg, getmsgs, modifymsg, DeleteMsgReply, Feed, GetMsgsReply
 pub use emoticon::{emoticon_urls, write_emoticon, Emoticon, EmoticonKind, EmoticonSpec};
 pub use forward::{forward, try_forward, write_share, ForwardReply};
 pub(crate) use forward::validate_forward_type;
-pub use media::{mship, ship, writemedia_file, writemedia_photos, MediaInfo, UploadedPhoto};
+pub use media::{mship, ship, ship_photo, writemedia_file, writemedia_photo, writemedia_photos, MediaInfo, UploadedPhoto};
 pub use meta::{Bot, BotUser, ChatMeta, MyReaction, Reaction, VoiceRoomMeta};
 pub use openchat::*;
-pub use reaction::{reaction_add, reaction_remove, ReactionRequest};
+pub use reaction::{pilsner_headers, reaction_add, reaction_remove, ReactionRequest};
 pub use readstate::{syncmsg, ChatOnRoomReply, SyncMsgReply};
 pub use reply::{write_reply, Reply, ReplySource};
 

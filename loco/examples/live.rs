@@ -19,6 +19,8 @@ enum Mode {
     Renew,
     Listen(Duration, Option<i64>),
     Send(i64, String),
+    Photos(i64, Vec<PathBuf>),
+    File(i64, PathBuf),
     Reply(i64, i64, String),
     Forward(i64, i64, i64),
     Edit(i64, i64, String),
@@ -32,9 +34,24 @@ fn chat_id(value: &str) -> Result<i64> {
 
 fn mode() -> Result<Mode> {
     let args: Vec<_> = env::args().skip(1).collect();
+    parse_mode(&args, || {
+        chat_id(&env::var("KAKAOLAB_CHAT_ID").map_err(|_| "KAKAOLAB_CHAT_ID is unset")?)
+    })
+}
+
+fn parse_mode(args: &[String], configured_chat: impl FnOnce() -> Result<i64>) -> Result<Mode> {
+    let media_path = |s: &str| !s.trim().is_empty() && !s.starts_with("--");
     let seconds = |s: &str| s.parse().map(Duration::from_secs).map_err(|_| "invalid seconds");
     let log_id = |s: &str| s.parse().ok().filter(|&n| n > 0).ok_or("invalid log_id");
-    match args.as_slice() {
+    match args {
+        [flag, path] if flag == "--send-file" && media_path(path) => {
+            Ok(Mode::File(configured_chat()?, path.into()))
+        }
+        [flag, ..] if flag == "--send-photo" && args.chunks(2).all(|pair| {
+            matches!(pair, [key, path] if key == "--send-photo" && media_path(path))
+        }) => {
+            Ok(Mode::Photos(configured_chat()?, args.as_chunks::<2>().0.iter().map(|p| PathBuf::from(&p[1])).collect()))
+        }
         [flag] if flag == "--renew" => Ok(Mode::Renew),
         [] => Ok(Mode::Listen(Duration::from_secs(180), None)),
         [flag, secs] if flag == "--listen" => Ok(Mode::Listen(seconds(secs)?, None)),
@@ -71,8 +88,9 @@ fn mode() -> Result<Mode> {
             "usage: live [--renew | --listen <secs> [--open <chat_id>] | --send <chat_id> <text> | ",
             "--reply <chat_id> <log_id> <text> | --forward <from_chat_id> <log_id> <to_chat_id> | ",
             "--edit <chat_id> <log_id> <text> | --delete <chat_id> <log_id> | ",
+            "--send-photo <path> [--send-photo <path> ...] | --send-file <path> | ",
             "--emoticon <chat_id> <path> [text]]\n",
-            "Share text (1) or photos (2). Edit or delete only your own cached messages. ",
+            "Media sends require KAKAOLAB_CHAT_ID. Share text (1) or photos (2). Edit or delete only your own cached messages. ",
             "Send only owned 360x360 type-20 emoticons. Large emoticons are receive-only."
         ).into()),
     }
@@ -91,6 +109,16 @@ fn show_members(state: &SyncState, tag: &str, feed: loco::winqt::MemberFeed) {
 fn run(session: &mut Session, mode: Mode, path: &Path, user: i64) -> Result<()> {
     let (listen, open) = match mode {
         Mode::Renew => unreachable!("renewal is HTTP only"),
+        Mode::Photos(chat, paths) => {
+            let reply = session.send_photos(chat, &paths)?;
+            println!("WRITEMEDIA logId={}", reply.log_id);
+            return Ok(());
+        }
+        Mode::File(chat, path) => {
+            let reply = session.send_file(chat, path)?;
+            println!("WRITEMEDIA logId={}", reply.log_id);
+            return Ok(());
+        }
         Mode::Send(id, text) => {
             let reply = session.send_text(id, &text)?;
             println!("{reply:?}");
@@ -335,5 +363,24 @@ fn main() -> std::process::ExitCode {
             eprintln!("{error}");
             std::process::ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_media_action_for_configured_chat_only() {
+        let parse = |args: &[&str]| parse_mode(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>(), || Ok(77));
+        assert!(matches!(parse(&["--send-photo","a","--send-photo","b"]), Ok(Mode::Photos(77, paths))
+            if paths == [PathBuf::from("a"),PathBuf::from("b")]));
+        assert!(matches!(parse(&["--send-file","f"]), Ok(Mode::File(77,_))));
+        for args in [
+            &["--send-file","f","--send-photo","a"][..], &["--send-photo","a","--send-file","f"],
+            &["--send-file","99","path"], &["--send-photo"], &["--send-photo","--renew"],
+            &["--send-file","f","--send-file","g"], &["--send-photo","a","--listen","5"],
+        ] { assert!(parse(args).is_err()); }
+        assert!(parse_mode(&["--send-file".into(),"f".into()], || Err("no chat".into())).is_err());
     }
 }

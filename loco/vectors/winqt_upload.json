@@ -1,0 +1,126 @@
+{
+ "_comment": "Sanitized media upload HTTP (official win_qt 26.11.0, 2026-12-20). talk-pilsner is HTTP/2 (mitmdump log), kage.talk upload is HTTP/1.1 (curl-style headers). Real chatId -> 111111111111111; authorization -> '<access_token>-<duuid>' placeholder; signed URL path/query values, resource, uploadKey and the random upload filename stem -> X (same length). The uploaded files were synthetic test files.",
+ "pilsner_headers": {
+  "_note": "[관찰] every talk-pilsner request (HTTP/2, lowercase) uses this order; content-type/content-length only with a body; no user-agent, no accept-encoding. A few endpoints add one extra header right after accept (e.g. tz, a, talk-last-subscribed).",
+  "get": [
+   "accept: */*",
+   "authorization: <access_token>-<duuid>",
+   "talk-agent: win_qt/26.11.0",
+   "talk-language: ko"
+  ],
+  "post_json": [
+   "accept: */*",
+   "content-type: application/json",
+   "authorization: <access_token>-<duuid>",
+   "talk-agent: win_qt/26.11.0",
+   "talk-language: ko",
+   "content-length: <n>"
+  ],
+  "post_form": [
+   "accept: */*",
+   "content-type: application/x-www-form-urlencoded",
+   "authorization: <access_token>-<duuid>",
+   "talk-agent: win_qt/26.11.0",
+   "talk-language: ko",
+   "content-length: <n>"
+  ],
+  "post_rx_do": [
+   "accept: */*",
+   "authorization: <access_token>-<duuid>",
+   "talk-agent: win_qt/26.11.0",
+   "talk-language: ko"
+  ]
+ },
+ "prepare": [
+  {
+   "request": {
+    "method": "POST",
+    "url": "https://talk-pilsner.kakao.com/messaging/files/v1/prepare",
+    "http": "2",
+    "body": "{\"chatId\":111111111111111,\"extension\":\"png\",\"mediaType\":\"image\",\"size\":30866}"
+   },
+   "response": {
+    "status": 200,
+    "body": "{\"url\":\"https://kage.talk.kakao.com/offset-up/XXXXXX/XXXXXXXXXXX/?credential=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&expires=XXXXXXXXXX&signature=XXXXXXXXXXXXXXXXXXXXXXXXXXX%XX&finalize=true\",\"resource\":\"XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXXXXXXXXX.XXX\",\"uploadKey\":\"X:XXXXXXXX\",\"resourceType\":\"vk\",\"chunkSize\":4194304,\"needReady\":false}"
+   },
+   "upload_status": 200,
+   "upload_response": "{\"info\":[{\"filename\":\"XXXXXXXXXXXX.png\",\"length\":30866,\"content_type\":\"image\"}],\"msg\":\"ok\"}"
+  },
+  {
+   "request": {
+    "method": "POST",
+    "url": "https://talk-pilsner.kakao.com/messaging/files/v1/prepare",
+    "http": "2",
+    "body": "{\"chatId\":111111111111111,\"extension\":\"png\",\"mediaType\":\"image\",\"size\":123089}"
+   },
+   "response": {
+    "status": 200,
+    "body": "{\"url\":\"https://kage.talk.kakao.com/offset-up/XXXXXX/XXXXXXXXXXX/?credential=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&expires=XXXXXXXXXX&signature=XXXXXXXXXXXXXXXXXXXXXXXXX%XXX%XX&finalize=true\",\"resource\":\"XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXXXXXXXXX.XXX\",\"uploadKey\":\"X:XXXXXXXX\",\"resourceType\":\"vk\",\"chunkSize\":4194304,\"needReady\":false}"
+   },
+   "upload_status": 200,
+   "upload_response": "{\"info\":[{\"filename\":\"XXXXXXXXXXXX.png\",\"length\":123089,\"content_type\":\"image\"}],\"msg\":\"ok\"}"
+  },
+  {
+   "request": {
+    "method": "POST",
+    "url": "https://talk-pilsner.kakao.com/messaging/files/v1/prepare",
+    "http": "2",
+    "body": "{\"chatId\":111111111111111,\"extension\":\"png\",\"mediaType\":\"image\",\"size\":137798}"
+   },
+   "response": {
+    "status": 200,
+    "body": "{\"url\":\"https://kage.talk.kakao.com/offset-up/XXXXXX/XXXXXXXXXXX/?credential=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&expires=XXXXXXXXXX&signature=XXXXXXXXXXXXXXXXXXXXXXXXXXX%XX&finalize=true\",\"resource\":\"XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXXXXXXXXX.XXX\",\"uploadKey\":\"X:XXXXXXXX\",\"resourceType\":\"vk\",\"chunkSize\":4194304,\"needReady\":false}"
+   },
+   "upload_status": 200,
+   "upload_response": "{\"info\":[{\"filename\":\"XXXXXXXXXXXX.png\",\"length\":137798,\"content_type\":\"image\"}],\"msg\":\"ok\"}"
+  },
+  {
+   "request": {
+    "method": "POST",
+    "url": "https://talk-pilsner.kakao.com/messaging/files/v1/prepare",
+    "http": "2",
+    "body": "{\"chatId\":111111111111111,\"extension\":\"txt\",\"mediaType\":\"file\",\"size\":26}"
+   },
+   "response": {
+    "status": 200,
+    "body": "{\"url\":\"https://kage.talk.kakao.com/offset-up/XXXXXX/XXXXXXXXXXX/?credential=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&expires=XXXXXXXXXX&signature=XX%XXXXXXXXXXXXXXXXXXXXXXXXXX%XX&finalize=true\",\"resource\":\"XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXXXXXXXXX.XXX\",\"uploadKey\":\"X:XXXXXXXX\",\"resourceType\":\"vk\",\"chunkSize\":4194304,\"needReady\":false}"
+   },
+   "upload_status": 200,
+   "upload_response": "{\"info\":[{\"filename\":\"XXXXXXXXXXXX.txt\",\"length\":26,\"content_type\":\"etc\\/txt\"}],\"msg\":\"ok\"}"
+  }
+ ],
+ "upload": {
+  "_note": "[관찰] POST the prepare 'url' exactly as returned (it already contains finalize=true), HTTP/1.1, header order Host, Accept: */*, Content-Length, Content-Type: multipart/form-data; boundary=<24 '-' + 22 alnum> (libcurl style). Parts: name=\"offset\" value 0, then name=\"file_1\"; filename=\"<12 random alnum>.<extension>\" with Content-Type (image/png, text/plain ...). One part per request when size <= chunkSize (4194304). Response {info:[{filename, length, content_type}], msg:'ok'}. Then WRITEMEDIA over LOCO with the prepare 'resource' (see winqt_media_send.json).",
+  "request_headers": [
+   [
+    "Host",
+    "kage.talk.kakao.com"
+   ],
+   [
+    "Accept",
+    "*/*"
+   ],
+   [
+    "Content-Length",
+    "336"
+   ],
+   [
+    "Content-Type",
+    "multipart/form-data; boundary=------------------------CVb18FDoAuOZd3RXSlFqKj"
+   ]
+  ],
+  "body_hex": "2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d435662313846446f41754f5a64335258536c46714b6a0d0a436f6e74656e742d446973706f736974696f6e3a20666f726d2d646174613b206e616d653d226f6666736574220d0a0d0a300d0a2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d435662313846446f41754f5a64335258536c46714b6a0d0a436f6e74656e742d446973706f736974696f6e3a20666f726d2d646174613b206e616d653d2266696c655f31223b2066696c656e616d653d225858585858585858585858582e747874220d0a436f6e74656e742d547970653a20746578742f706c61696e0d0a0d0a6b616b616f6c61622066696c652075706c6f616420746573740a0d0a2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d435662313846446f41754f5a64335258536c46714b6a2d2d0d0a",
+  "file": {
+   "name_on_disk": "filetest.txt",
+   "content": "kakaolab file upload test\n",
+   "mediaType": "file",
+   "extension": "txt"
+  }
+ },
+ "notes": {
+  "order": "[관찰] photo/file send: (LOCO SHIP/MSHIP) -> HTTP/2 prepare per file -> HTTP/1.1 kage multipart upload per file -> LOCO WRITEMEDIA.",
+  "unknown": "[미확인] chunked uploads (size > chunkSize, offset > 0, finalize=false) and needReady=true were not observed; HTTP/2 SETTINGS/pseudo-header order of the official client cannot be seen through mitmproxy.",
+  "writemedia_link": "[관찰] WRITEMEDIA photos[].hfac / file.hfac == prepare response uploadKey, and resource == prepare response resource (checked on all 4 observed uploads). resourceType 'vk' from prepare.",
+  "single_photo": "[관찰] single photo (2026-12-20 capture, shape only): SHIP{c i64, cs sha1 hex(40), e 'png', s i32 size, t:2} -> {k:'', vh:'', p i32, rd bool, status} -> HTTP prepare(mediaType image)+upload -> WRITEMEDIA{chatId, extra:'', msg:'', msgId i32 counter, photo:{height,hfac,resource,resourceType 'vk',width}, scope 1, type 2} (key 'photo' singular, a document, not 'photos' array) -> reply {chatId, logId, chatLog{... type 2 ...}, status}."
+ }
+}

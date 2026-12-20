@@ -1,6 +1,7 @@
 //! Blocking Windows Qt session. The caller drives idle PINGs and room ticks via next_event.
 
 mod edit;
+mod media;
 mod rooms;
 mod sync;
 pub use rooms::{CachedMember, ChatKind, RoomInfo};
@@ -83,6 +84,14 @@ struct WriteWindow {
 }
 
 impl WriteWindow {
+    fn record(&mut self) -> Result<()> {
+        let now = Instant::now();
+        self.check(now)?;
+        // A failed transport write may still have delivered the frame.
+        self.attempts.push_back(now);
+        Ok(())
+    }
+
     fn check(&mut self, now: Instant) -> Result<()> {
         let minute = Duration::from_secs(60);
         let too_soon = self.attempts.back()
@@ -107,6 +116,8 @@ pub struct SessionConfig {
     pub oauth_token: String,
     /// Only file-backed sessions with a refresh token can rotate credentials.
     pub renewal: Option<Renewal>,
+    /// Receives credentials and file data. Override only for trusted offline fixtures.
+    pub media_transport: fn(&crate::http::Request<'_>) -> Result<crate::http::Response>,
     /// None resolves the ticket service at login time.
     pub checkin_target: Option<TlsTarget>,
     pub loco_sni: String,
@@ -149,6 +160,7 @@ impl SessionConfig {
             duuid,
             oauth_token,
             renewal: None,
+            media_transport: |request| request.send(),
             checkin_target: None,
             loco_sni: "kakao.com".into(),
             root_store: None,
@@ -223,6 +235,7 @@ impl Control {
 pub struct Session<S: TimedStream = TcpStream> {
     conn: LocoConn<S>,
     renewal: Option<Renewal>,
+    media: media::Client,
     queued: VecDeque<Push>,
     state: SyncState,
     user_id: i64,
@@ -280,6 +293,12 @@ impl<S: TimedStream> Session<S> {
         let mut session = Self {
             conn: open()?,
             renewal: cfg.renewal,
+            media: media::Client {
+                profile: cfg.profile,
+                duuid: cfg.duuid.clone(),
+                access: String::new(),
+                send: cfg.media_transport,
+            },
             queued: VecDeque::new(),
             idle_since: Instant::now(),
             ping_interval: Duration::from_secs(cfg.profile.ping_interval_secs),
@@ -329,6 +348,7 @@ impl<S: TimedStream> Session<S> {
             }
             (Err(error), _) => return Err(error),
         };
+        session.media.access = login.oauth_token;
         let start = Instant::now();
         let login = Document::decode(&reply.body)?;
         let mut known = cfg.known_user_ids;
@@ -345,7 +365,9 @@ impl<S: TimedStream> Session<S> {
     pub fn renew_token(&mut self) -> Result<bool> {
         self.active()?;
         let renewal = self.renewal.as_ref().ok_or(Error::Malformed("missing refresh_token"))?;
-        renewal.renew().map(|(_, rotated)| rotated)
+        let (access, rotated) = renewal.renew()?;
+        self.media.access = access;
+        Ok(rotated)
     }
 
     pub fn sync_state(&self) -> &SyncState {
@@ -439,10 +461,7 @@ impl<S: TimedStream> Session<S> {
         }
         let bytes = body.encode();
         if matches!(method, "WRITE" | "FORWARD") {
-            let now = Instant::now();
-            self.writes.check(now)?;
-            // A failed transport write may still have delivered the frame.
-            self.writes.attempts.push_back(now);
+            self.writes.record()?;
         }
         // Consume before transport, including on uncertain delivery. Raw callers
         // supply their own ID, so resume immediately after the actual wire value.
@@ -757,14 +776,21 @@ impl<S: TimedStream> Session<S> {
                 }
             }
         }
-        let id = self.send("WRITE", &body)?;
-        let packet = self.wait_for(vec![(id, "WRITE")])?;
+        self.finish_write("WRITE", body, chat, message)
+    }
+
+    fn finish_write(&mut self, method: &str, body: Document, chat: i64, message: i64) -> Result<(Packet, WriteReply)> {
+        let id = self.send(method, &body)?;
+        let packet = self.wait_for(vec![(id, method)])?;
         let doc = Document::decode(&packet.body)?;
         let reply = WriteReply::parse(&doc)?;
         if chat != reply.chat_id || message != reply.msg_id {
             return Err(Error::Malformed("WRITE identity"));
         }
         let log = reply.confirmed_log(&body, &doc, self.user_id)?;
+        if method == "WRITEMEDIA" && log.kind != winqt::kind(&body)? {
+            return Err(Error::Malformed("WRITEMEDIA type"));
+        }
         if let Some(Value::String(name)) = doc.get("authorNickname") {
             self.state.author(chat, log.author_id, log.log_id, Some(name));
         }
@@ -1111,18 +1137,23 @@ impl<S: TimedStream> Session<S> {
         self.forward_request(body).map(|(_, log_id)| log_id)
     }
 
-    fn send_message(
-        &mut self,
-        chat_id: i64,
-        delay: Duration,
-        build: impl FnOnce(i32) -> Document,
-    ) -> Result<WriteReply> {
+    fn begin_message(&mut self, chat_id: i64, delay: Duration) -> Result<()> {
         self.active()?;
         self.writes.check(Instant::now())?;
         self.enter_room(chat_id)?;
         // Simulate a short typing session. WRITE itself does not require ACTION.
         self.typing(chat_id)?;
         self.pace(Instant::now(), delay)?;
+        Ok(())
+    }
+
+    fn send_message(
+        &mut self,
+        chat_id: i64,
+        delay: Duration,
+        build: impl FnOnce(i32) -> Document,
+    ) -> Result<WriteReply> {
+        self.begin_message(chat_id, delay)?;
         let id = self.state.msg_id_counter.get_or_insert_default().peek();
         let (_, reply) = self.write_request(build(id))?;
         self.mark_read(chat_id, reply.log_id)?;

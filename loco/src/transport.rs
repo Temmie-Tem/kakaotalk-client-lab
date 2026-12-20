@@ -35,17 +35,19 @@ pub(crate) fn verified_tls<S: Read + Write>(
     mut stream: S,
     server_name: String,
     root_store: Option<RootCertStore>,
+    alpn: Vec<Vec<u8>>,
 ) -> io::Result<StreamOwned<ClientConnection, S>> {
     let name = ServerName::try_from(server_name)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
     // ring is the only vendored provider. rustls flags its lack of post-quantum groups.
     #[expect(deprecated)]
     let provider = rustls::crypto::ring::default_provider();
-    let config = ClientConfig::builder_with_provider(provider.into())
+    let mut config = ClientConfig::builder_with_provider(provider.into())
         .with_protocol_versions(&[&rustls::version::TLS13])
         .map_err(io::Error::other)?
         .with_root_certificates(root_store.unwrap_or_else(default_root_store))
         .with_no_client_auth();
+    config.alpn_protocols = alpn;
     let mut tls = ClientConnection::new(config.into(), name).map_err(io::Error::other)?;
     while tls.is_handshaking() {
         tls.complete_io(&mut stream)?;
@@ -90,7 +92,7 @@ impl<S: Read + Write> LocoConn<S> {
         root_store: impl Into<Option<RootCertStore>>,
     ) -> io::Result<Self> {
         Ok(Self {
-            stream: verified_tls(stream, server_name, root_store.into())?,
+            stream: verified_tls(stream, server_name, root_store.into(), vec![])?,
             producer: Producer::default(),
             next_id: 1,
         })

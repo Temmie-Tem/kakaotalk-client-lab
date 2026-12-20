@@ -23,8 +23,17 @@ fn loopback(
     cert_name: &str,
     serve: impl FnOnce(StreamOwned<ServerConnection, Box<dyn Duplex>>) + Send + 'static,
 ) -> (Peer, RootCertStore, JoinHandle<()>) {
+    loopback_alpn(cert_name, false, serve)
+}
+
+fn loopback_alpn(
+    cert_name: &str,
+    h2: bool,
+    serve: impl FnOnce(StreamOwned<ServerConnection, Box<dyn Duplex>>) + Send + 'static,
+) -> (Peer, RootCertStore, JoinHandle<()>) {
     let mut roots = RootCertStore::empty();
-    let tls = server(cert_name, &mut roots);
+    let tls = if h2 { common::server_alpn(cert_name, &mut roots, vec![b"h2".to_vec()]) }
+        else { server(cert_name, &mut roots) };
     let (peer, handle) = match TcpListener::bind(("127.0.0.1", 0)) {
         Ok(listener) => {
             let target = TlsTarget {
@@ -156,3 +165,10 @@ fn https_one_exchange_with_host_sni() {
     assert_eq!(response.status, 200);
     assert_eq!(response.body, b"ok");
 }
+
+#[path = "common/http.rs"]
+mod http;
+#[path = "common/session.rs"]
+mod harness;
+#[path = "common/upload.rs"]
+mod upload;
