@@ -64,7 +64,7 @@ export class Bot {
   /** @param {string} name @param {Handler} handler */
   command(name, handler) {
     if (!name || /\s/.test(name)) throw new Error('expected a command name without whitespace');
-    this.#commands.set(name, handler);
+    this.#commands.set(name.toLowerCase(), handler);
     return this;
   }
 
@@ -155,7 +155,8 @@ export class Bot {
 
       const text = event.chat_log?.message ?? '';
       const tokens = text.startsWith(this.#prefix) ? text.slice(this.#prefix.length).split(/\s+/u) : [];
-      const name = tokens.shift();
+      // Phones auto-capitalize the first letter ("!Json"), so command names are case-insensitive.
+      const name = tokens.shift()?.toLowerCase();
       const ctx = {
         event, chatId, logId, authorId, text, args: tokens.filter(Boolean),
         reply: value => this.#write(chatId, logId, 'reply', value),

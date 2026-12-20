@@ -159,3 +159,11 @@ test('echo example parses exact commands, strips line breaks and limits Unicode 
   assert.ok(printed.mock.calls.some(call => call.arguments[0] === 'message 7 8'));
   assert.ok(printed.mock.calls.every(call => !call.arguments[0].includes('!')));
 });
+
+test('command names are case-insensitive (phones auto-capitalize)', async t => {
+  const { bot, writes, push } = await setup(t, { cooldownMs: 0 });
+  bot.command('Json', ctx => ctx.reply(ctx.args.join(',')));
+  await push(message('!Json a'), message('!JSON b'), message('!json c'));
+  await turn();
+  assert.deepEqual(writes.map(w => w.args.text), ['[bot] a', '[bot] b', '[bot] c']);
+});
