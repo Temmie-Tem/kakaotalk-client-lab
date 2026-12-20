@@ -1,0 +1,20 @@
+[package]
+name = "loco"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "LOCO wire codec, SecureV3 carriage layer and booking bodies, checked against mooo's Go implementation"
+license = "MIT"
+
+[dependencies]
+aes-gcm = "0.10"
+rsa = "0.9"
+sha1 = "0.10"
+rand_core = { version = "0.6", features = ["getrandom"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+webpki-roots = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"] }

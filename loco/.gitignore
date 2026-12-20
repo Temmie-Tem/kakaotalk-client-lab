@@ -1,0 +1,7 @@
+/target/
+/.cargo-home/
+/session*.json
+*.secret.json
+*.sync.json
+*.sync.json.tmp-*
+*.renew.tmp

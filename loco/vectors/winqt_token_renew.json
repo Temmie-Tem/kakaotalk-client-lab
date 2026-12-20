@@ -1,0 +1,11 @@
+{
+ "_comment": "Access-token renewal observed on official win_qt 26.11.0, 2026-12-20. Notes only; no token values are stored.",
+ "notes": {
+  "trigger": "[관찰] no proactive refresh: talk-pilsner HTTP calls at the 600 s tick (friends/sync, account/more_settings, nudge/catch_up, chat/tab/settings) returned 401 {reason:'UNAUTHENTICATED', message:'일시적인 오류입니다. 잠시 후 다시 이용해 주세요.'}, then the client renewed and retried them all within the same second.",
+  "lifetime": "[관찰] login.json (auto-login) at 19:57:38; last HTTP 200 with that token at 22:27:39; first 401 at 22:37:39. So the access token lived more than 2h30m and less than 2h40m. login.json has no expires_in field.",
+  "request": "[관찰] POST https://katalk.kakao.com/win_qt/account/renew_token.json, Content-Type application/x-www-form-urlencoded, headers A 'win_qt/26.11.0/ko', User-Agent 'KT/26.11.0 Wd/10.0.26300 ko', Authorization = the OLD (expired) '<access_token>-<duuid>', Accept-Language ko; body grant_type=refresh_token&refresh_token=<refresh_token from login.json>.",
+  "response": "[관찰] {access_token (65 chars), refresh_token (72 chars, ROTATED: differs from the one sent), token_type 'bearer', status 0}. Subsequent requests use Authorization '<new access_token>-<duuid>'.",
+  "loco": "[관찰] the LOCO connection was not touched: no reconnect, no new LOGINLIST, PING/messages continued. The expired access token only affected HTTP. A reconnect after expiry would presumably need the renewed token in LOGINLIST (not observed).",
+  "implication": "Our client must persist the rotated refresh_token atomically after every renewal; the old one should be considered spent."
+ }
+}

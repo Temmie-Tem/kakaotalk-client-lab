@@ -1,0 +1,95 @@
+{
+ "_comment": "Client requests the official win_qt client sent right after LOGINLIST (fresh device, 2026-12-20). chatIds -> 1111111111111111 (DirectChat) / 2222222222222222 (PlusChat), Plus channel member id -> 222222222. GETTOKEN was written in the same TLS write as MEMBER.",
+ "loginlist_chatdatas_summary": [
+  {
+   "c": 1111111111111111,
+   "t": "DirectChat",
+   "a": 2,
+   "n": 0,
+   "i": [
+    "<peer userId i64>"
+   ],
+   "k": [
+    "<peer nickname>"
+   ],
+   "m": null,
+   "mmr": 0,
+   "s": "last logId",
+   "ll": "last logId",
+   "o": "i32 epoch",
+   "jn": 0,
+   "ii": 0,
+   "p": true
+  },
+  {
+   "c": 2222222222222222,
+   "t": "PlusChat",
+   "a": 2,
+   "n": 0,
+   "i": [
+    222222222
+   ],
+   "k": [
+    "<channel name>"
+   ],
+   "m": null,
+   "mmr": "nonzero i64",
+   "s": "last logId",
+   "ll": "last logId",
+   "ml": "i64",
+   "o": 0,
+   "p": true
+  }
+ ],
+ "inferred_rules": {
+  "GETMETAS": "[\ucd94\uc815] cs = chatIds whose chatData.mmr != locally stored meta revision (0 on a fresh device); here only the PlusChat had mmr != 0",
+  "MEMBER": "[\ucd94\uc815] for chats whose members (chatData.i) are not in the friend list: chatId + memberIds; memberIds element was int32 because the id fits i32 (same rule as CHECKIN userId)",
+  "GETTOKEN": "[\uad00\ucc30] ts = [3,4,10,9,11,12,18] (int32), constant",
+  "BLSYNC": "[\uad00\ucc30] pr=1, r=1 (int32)",
+  "MCHATLOGS": "[\uad00\ucc30] chatIds = every chat in LOGINLIST order, sinces = 0 for each on a fresh device; [\ucd94\uc815] later runs send the last locally stored logId per chat"
+ },
+ "requests": [
+  {
+   "method": "SETST",
+   "packet_id": 3,
+   "t_after_loginlist_reply": 0.509,
+   "same_write_as_previous": false,
+   "hex": "0300000000005345545354000000000000000d0000000d000000107374000100000000"
+  },
+  {
+   "method": "GETMETAS",
+   "packet_id": 4,
+   "t_after_loginlist_reply": 0.532,
+   "same_write_as_previous": false,
+   "hex": "0400000000004745544d4554415300000000190000001900000004637300100000001230008ee32a6e19e507000000"
+  },
+  {
+   "method": "MEMBER",
+   "packet_id": 5,
+   "t_after_loginlist_reply": 0.543,
+   "same_write_as_previous": false,
+   "hex": "0500000000004d454d4245520000000000002c0000002c00000012636861744964008ee32a6e19e50700046d656d626572496473000c0000001030008ed73e0d0000"
+  },
+  {
+   "method": "GETTOKEN",
+   "packet_id": 6,
+   "t_after_loginlist_reply": 0.543,
+   "same_write_as_previous": true,
+   "hex": "060000000000474554544f4b454e000000003f0000003f000000047473003600000010300003000000103100040000001032000a000000103300090000001034000b0000001035000c000000103600120000000000"
+  },
+  {
+   "method": "BLSYNC",
+   "packet_id": 7,
+   "t_after_loginlist_reply": 0.749,
+   "same_write_as_previous": false,
+   "hex": "070000000000424c53594e43000000000000140000001400000010707200010000001072000100000000"
+  },
+  {
+   "method": "MCHATLOGS",
+   "packet_id": 8,
+   "t_after_loginlist_reply": 0.841,
+   "same_write_as_previous": false,
+   "hex": "0800000000004d434841544c4f475300000044000000440000000463686174496473001b000000123000c77115b78cf203001231008ee32a6e19e50700000473696e636573001300000010300000000000103100000000000000"
+  }
+ ]
+}

@@ -1,0 +1,80 @@
+{
+ "_comment": "Sanitized received chat-log attachments (JSON strings, not raw frames) for message types sent from the peer's Android phone, 2026-12-20. Media keys, hfac, cdn paths and URL query values replaced with X; user ids -> 123456789; blog URL and file name replaced. Location coords are a public landmark.",
+ "logs": [
+  {
+   "type": 1,
+   "message": "https://example.com/post?id=1",
+   "attachment": "{\"urls\":[\"https://example.com/post?id=1\"]}",
+   "msgId": 327115344,
+   "referer": null
+  },
+  {
+   "type": 5,
+   "message": "음성메시지",
+   "attachment": "{\"k\":\"XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXX_XXX.XXX\",\"d\":1536,\"s\":4218,\"url\":\"https://talk.kakaocdn.net/XXX/XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXX_XXX.XXX?credential=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&expires=XXXXXXXXXX&signature=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\",\"expire\":1798980472594,\"rsc\":\"XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXX_XXX.XXX\",\"hfac\":\"1:XXXXXXXX\",\"rt\":\"vk\"}",
+   "msgId": 327142244,
+   "referer": null
+  },
+  {
+   "type": 3,
+   "message": "동영상",
+   "attachment": "{\"tk\":\"XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXX_XXXX.XXX\",\"url\":\"https://talk.kakaocdn.net/XXX/XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXX_XXXX.XXX?credential=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&expires=XXXXXXXXXX&signature=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\",\"expire\":1798980514135,\"cs\":\"\",\"s\":437718,\"d\":2,\"w\":406,\"h\":720,\"rsc\":\"XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXX_XXXX.XXX\",\"hfac\":\"1:XXXXXXXX\",\"rt\":\"vk\",\"tkh\":\"XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXX_XXXX.XXX\",\"urlh\":\"https://talk.kakaocdn.net/XXX/XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXX_XXXX.XXX?credential=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&expires=XXXXXXXXXX&signature=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\",\"sh\":1056601,\"wh\":1080,\"hh\":1920,\"dh\":2,\"csh\":\"\"}",
+   "msgId": 327181444,
+   "referer": null
+  },
+  {
+   "type": 18,
+   "message": "sample-file.md",
+   "attachment": "{\"k\":\"XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXXXXXXXXX.XX\",\"name\":\"sample-file.md\",\"size\":4310,\"cs\":\"XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\",\"url\":\"https://talk.kakaocdn.net/XXX/XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXXXXXXXXX.XX?credential=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&expires=XXXXXXXXXX&signature=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\",\"expire\":1798980543876,\"rsc\":\"XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXXXXXXXXX.XX\",\"hfac\":\"1:XXXXXXXX\",\"rt\":\"vk\",\"s\":4310}",
+   "msgId": 327214444,
+   "referer": null
+  },
+  {
+   "type": 100,
+   "message": "[지도] 서울 송파구 신천동 29 (올림픽로 300)",
+   "attachment": "{\"TID\":\"kakaomap2\",\"P\":{\"SID\":\"kakaomap\",\"ME\":\"[지도] 서울 송파구 신천동 29 (올림픽로 300)\",\"VA\":\"26.2.0\",\"VI\":\"26.2.0\",\"VW\":\"26.2.0\",\"VM\":\"26.2.0\",\"DID\":\"https://applink.map.kakao.com/look?p=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&t_src=XXXXXXXXX&t_ch=XXXXXXXX&t_obj=XXXXXXXX&install.utm_source=XXXXXXXXXXXXXXXXXXXXXXXXXXX&noApp=XXXX\",\"TDID\":\"universal\",\"RF\":\"XXXXXXXX_XXXXXXXX\",\"A\":{\"code\":\"XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX=\",\"version\":\"v1\",\"createdAt\":1797770979}},\"C\":{\"TXT-t1\":{\"txt\":\"서울 송파구 신천동 29 (올림픽로 300)\",\"search\":true},\"thu01\":{\"src\":\"https://staticmap.kakao.com/XXXXXXXXX/XXXXX?srs=XXXXXXXXXX&size=XXXXXXX&markers=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&scale=X&logo=XXXX\"},\"Button\":{\"dir\":\"horizontal\",\"buttons\":[{\"txt\":\"바로가기\",\"link\":{\"SCHA\":\"kakaomap://look?p=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&t_src=XXXXXXXXX&t_ch=XXXXXXXX&t_obj=XXXXXXXX&noApp=XXXXX\",\"SCHI\":\"kakaomap://look?p=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&t_src=XXXXXXXXX&t_ch=XXXXXXXX&t_obj=XXXXXXXX&noApp=XXXXX\",\"WEBMO\":\"https://applink.map.kakao.com/look?p=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&t_src=XXXXXXXXX&t_ch=XXXXXXXX&t_obj=XXXXXXXX&install.utm_source=XXXXXXXXXXXXXXXXXXXXXXXXXXX&noApp=XXXXX\",\"WEBPC\":\"https://applink.map.kakao.com/look?p=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&t_src=XXXXXXXXX&t_ch=XXXXXXXX&t_obj=XXXXXXXX&install.utm_source=XXXXXXXXXXXXXXXXXXXXXXXXXXX&noApp=XXXXX\"}},{\"txt\":\"길찾기\",\"emph\":false,\"link\":{\"SCHA\":\"kakaomap://route?ep=XXXXXXXXXXXXXXXXXXXX&en=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&t_src=XXXXXXXXX&t_ch=XXXXXXXX&t_obj=XXXXXXXX&noApp=XXXXX\",\"SCHI\":\"kakaomap://route?ep=XXXXXXXXXXXXXXXXXXXX&en=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&t_src=XXXXXXXXX&t_ch=XXXXXXXX&t_obj=XXXXXXXX&noApp=XXXXX\",\"WEBMO\":\"https://applink.map.kakao.com/route?ep=XXXXXXXXXXXXXXXXXXXX&en=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&t_src=XXXXXXXXX&t_ch=XXXXXXXX&t_obj=XXXXXXXX&install.utm_source=XXXXXXXXXXXXXXXXXXXXXXXXXXX&noApp=XXXXX\",\"WEBPC\":\"https://applink.map.kakao.com/route?ep=XXXXXXXXXXXXXXXXXXXX&en=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&t_src=XXXXXXXXX&t_ch=XXXXXXXX&t_obj=XXXXXXXX&install.utm_source=XXXXXXXXXXXXXXXXXXXXXXXXXXX&noApp=XXXXX\"}}]},\"SIC\":{\"src\":\"https://t1.kakaocdn.net/XXXXXXXX/XXXXXXXXXXX/XX/XXXXXX/XXXXXXXX_XXXXXXX.XXX\"},\"S_info\":{\"link\":{\"SCHA\":\"kakaomap://open?\",\"SCHI\":\"kakaomap://open?\",\"WEBMO\":\"https://map.kakao.com\",\"WEBPC\":\"https://map.kakao.com\"}},\"SNM\":{\"txt\":\"카카오맵\"},\"root\":{\"link\":{\"SCHA\":\"kakaomap://look?p=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&t_src=XXXXXXXXX&t_ch=XXXXXXXX&t_obj=XXXXXXXX&noApp=XXXX\",\"SCHI\":\"kakaomap://look?p=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&t_src=XXXXXXXXX&t_ch=XXXXXXXX&t_obj=XXXXXXXX&noApp=XXXX\",\"WEBMO\":\"https://applink.map.kakao.com/look?p=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&t_src=XXXXXXXXX&t_ch=XXXXXXXX&t_obj=XXXXXXXX&install.utm_source=XXXXXXXXXXXXXXXXXXXXXXXXXXX&noApp=XXXX\",\"WEBPC\":\"https://applink.map.kakao.com/look?p=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&t_src=XXXXXXXXX&t_ch=XXXXXXXX&t_obj=XXXXXXXX&install.utm_source=XXXXXXXXXXXXXXXXXXXXXXXXXXX&noApp=XXXX\"}}},\"L\":{\"id\":\"root\",\"type\":\"view\",\"flexDirection\":\"column\",\"width\":\"@frmNormal\",\"style\":{\"radius\":\"@rL\",\"bgcolor\":\"@WHITE003S\"},\"children\":[{\"id\":\"TXT-t1\",\"type\":\"text\",\"margin\":[10,10,4,10],\"style\":{\"align\":\"left\",\"color\":\"@GRAY900S\",\"size\":\"@fL\",\"style\":[\"bold\"]}},{\"id\":\"star\",\"type\":\"view\",\"flexDirection\":\"row\",\"flexWrap\":\"wrap\",\"alignItems\":\"center\",\"gap\":[2,0],\"padding\":[0,10,4,10],\"children\":[{\"type\":\"image\",\"id\":\"ico-star\",\"aspect\":\"fill\",\"flexShrink\":0,\"height\":\"@ico14\",\"style\":{\"maxratio\":2}},{\"type\":\"text\",\"id\":\"star_t1\",\"style\":{\"color\":\"@RED500S\",\"size\":\"@fXS\"}},{\"type\":\"view\",\"flexDirection\":\"row\",\"flexWrap\":\"wrap\",\"flexShrink\":1,\"gap\":[4,0],\"children\":[{\"type\":\"text\",\"id\":\"star_t2\",\"maxline\":0,\"style\":{\"color\":\"@GRAY550S\",\"size\":\"@fXS\"}}]}]},{\"id\":\"TXT-t1_1\",\"type\":\"text\",\"margin\":[0,10,10,10],\"style\":{\"align\":\"left\",\"color\":\"@GRAY550S\",\"size\":\"@fXS\",\"style\":[]}},{\"type\":\"view\",\"flexDirection\":\"column\",\"padding\":[0,10,10,10],\"children\":[{\"id\":\"thu01\",\"type\":\"image\",\"aspectRatio\":1.333,\"style\":{\"aspect\":\"fill\",\"radius\":2}}]},{\"id\":\"Button\",\"type\":\"buttonlist\",\"margin\":[0,10,10,10]},{\"id\":\"S_info\",\"type\":\"view\",\"flexDirection\":\"row\",\"justifyContent\":\"space-between\",\"alignItems\":\"center\",\"gap\":[4,0],\"padding\":[0,10,10,10],\"children\":[{\"id\":\"SIC\",\"type\":\"image\",\"width\":\"@ico16\",\"height\":\"@ico16\",\"style\":{\"radius\":2,\"maxratio\":2}},{\"id\":\"SNM\",\"type\":\"text\",\"flexBasis\":0,\"flexGrow\":1,\"style\":{\"size\":\"@fXS\",\"color\":\"@GRAY550S\"}},{\"type\":\"image\",\"width\":\"@ico10\",\"height\":\"@ico16\",\"radius\":2,\"style\":{\"maxratio\":2},\"value\":{\"srcid\":\"universal_ico_arrow\"}}]}]}}",
+   "msgId": 0,
+   "referer": 0
+  },
+  {
+   "type": 4,
+   "message": "파파존스",
+   "attachment": "{\"k\":\"XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXXXXXXXXX.XXXXX\",\"name\":\"파파존스\",\"url\":\"https://talk.kakaocdn.net/XXX/XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXXXXXXXXX.XXXXX?credential=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&expires=XXXXXXXXXX&signature=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\",\"expire\":1798980624009,\"rsc\":\"XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXXXXXXXXX.XXXXX\",\"hfac\":\"1:XXXXXXXX\",\"rt\":\"vk\"}",
+   "msgId": 327294644,
+   "referer": null
+  },
+  {
+   "type": 17,
+   "message": "카카오톡 프로필",
+   "attachment": "{\"userId\":123456789,\"nickName\":\"상대\",\"fullProfileImageUrl\":\"https://p.kakaocdn.net/XX/XXXXX/XXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXXX_XXXXXXX_X.XXX\",\"profileImageUrl\":\"https://p.kakaocdn.net/XX/XXXXX/XXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXXX_XXXXXXX_X.XXX\",\"statusMessage\":\"상태메시지\",\"accessPermit\":\"XXXXXXXXXXXXXX-XXXXXXXXXXXXXX_XXXXXX\"}",
+   "msgId": 327306844,
+   "referer": null
+  },
+  {
+   "type": 1,
+   "message": "(사랑)(웃음)(네잎클로버)(선)(선)(선)",
+   "attachment": "{\"emojis\":{\"total_len\":24,\"total_item\":6,\"items\":[{\"at\":[1],\"id\":\"1200282_001\",\"len\":4},{\"at\":[2],\"id\":\"1200282_002\",\"len\":4},{\"at\":[3],\"id\":\"1200281_003\",\"len\":7},{\"at\":[4,5,6],\"id\":\"1200101_011\",\"len\":3}]}}",
+   "msgId": 327329944,
+   "referer": null
+  },
+  {
+   "type": 27,
+   "message": "사진 3장",
+   "attachment": "{\"kl\":[\"XXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXXXXXXXXX.XXX\",\"XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXXXXXXXXX.XXX\",\"XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXXXXXXXXX.XXX\"],\"hl\":[2188,2948,1049],\"wl\":[1440,1440,789],\"mtl\":[\"image/jpg\",\"image/jpg\",\"image/jpg\"],\"sl\":[886574,305161,202808],\"cmtl\":[\"\",\"\",\"\"],\"imageUrls\":[\"https://talk.kakaocdn.net/XXX/XXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXXXXXXXXX.XXX?credential=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&expires=1798030369&signature=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\",\"https://talk.kakaocdn.net/XXX/XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXXXXXXXXX.XXX?credential=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&expires=1798030369&signature=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\",\"https://talk.kakaocdn.net/XXX/XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXXXXXXXXX.XXX?credential=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&expires=1798030369&signature=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\"],\"thumbnailUrls\":[\"https://talk.kakaocdn.net/XXX/XXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXXXXXXXXX.XXX?credential=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&expires=1798030369&signature=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&convert=resize&w=79&h=120\",\"https://talk.kakaocdn.net/XXX/XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXXXXXXXXX.XXX?credential=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&expires=1798030369&signature=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&convert=resize&w=59&h=120\",\"https://talk.kakaocdn.net/XXX/XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXXXXXXXXX.XXX?credential=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&expires=1798030369&signature=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX&convert=resize&w=91&h=120\"],\"thumbnailHeights\":[120,120,120],\"thumbnailWidths\":[79,59,91],\"expire\":1798980769046,\"ctMeta\":\"s\",\"rscl\":[\"XXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXXXXXXXXX.XXX\",\"XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXXXXXXXXX.XXX\",\"XXXXXX/XXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXX/XXXXXXXXXXXX.XXX\"],\"hfacl\":[\"1:XXXXXXXX\",\"1:XXXXXXXX\",\"1:XXXXXXXX\"],\"rtl\":[\"vk\",\"vk\",\"vk\"]}",
+   "msgId": 327438344,
+   "referer": null
+  }
+ ],
+ "notes": {
+  "link": "[관찰] URL text = type 1 with attachment {urls:[url]}; no preview fields in the chat log (preview is fetched client-side).",
+  "audio": "[관찰] voice message = type 5, message '음성메시지', attachment {k (.m4a), d (ms, 1536), s (bytes), url, expire, rsc, hfac, rt 'vk'}. PC immediately sent GETTRAILER{c,k,rt,t:5}.",
+  "video": "[관찰] video = type 3, message '동영상', attachment {tk, url, expire, cs, s, d (seconds), w, h, rsc, hfac, rt, tkh, urlh, sh, wh, hh, dh, csh}: a normal and an 'h' (high-quality) rendition. PC sent GETTRAILER{...,t:3}.",
+  "file": "[관찰] file = type 18, message = file name, attachment {k, name, size, cs (sha1 hex 40), url, expire, rsc, hfac, rt, s}. PC did NOT fetch it automatically.",
+  "location": "[관찰] location = NEW type 100 (not 16): message '[지도] <address>', msgId 0, referer 0; attachment is a layout template: TID 'kakaomap2', P{SID kakaomap, ME, VA/VI/VW/VM, DID, TDID, RF, A{code, version 'v1', createdAt}}, C{component content by id: TXT-t1{txt,search}, thu01{src static map}, Button{dir, buttons[{txt, link{SCHA,SCHI,WEBMO,WEBPC}}]}, SIC, S_info, SNM, root}, L{layout tree: id/type/children/style with @tokens}. Link keys differ from type 71 (SCHA/SCHI/WEBMO/WEBPC vs LCA/LCI/LMO/LPC). Coordinates only inside links (p=lat,lng).",
+  "contact": "[관찰] contact = type 4, message = contact name, attachment {k (.vcard), name, url, expire, rsc, hfac, rt}. Not auto-fetched.",
+  "profile": "[관찰] profile share = type 17, message '카카오톡 프로필', attachment {userId, nickName, fullProfileImageUrl, profileImageUrl, statusMessage, accessPermit (opaque, sensitive)}.",
+  "mini_emoticon": "[관찰] mini emoticons = type 1, message is the placeholder text e.g. '(사랑)(웃음)(네잎클로버)(선)(선)(선)'; attachment {emojis:{total_len (UTF-16 length of message), total_item, items:[{at:[1-based occurrence indexes], id:'<pack>_<nnn>', len (placeholder length)}]}} — repeated emoticons share one item with several at values.",
+  "media_msgid": "[관찰] phone msgIds continue the ms-clock pattern; server-originated templates (type 71 gift, type 100 map) have msgId 0 and referer 0.",
+  "multiphoto": "[관찰] multi-photo = type 27, message '사진 N장', attachment parallel arrays: kl, hl, wl, mtl, sl, cmtl (per-photo captions, ''), imageUrls, thumbnailUrls, thumbnailHeights, thumbnailWidths, rscl, hfacl, rtl ('vk'), plus expire and ctMeta 's'. PC sent one GETTRAILER{c,k,rt,t:27} per photo (each answered with a different media host)."
+ }
+}

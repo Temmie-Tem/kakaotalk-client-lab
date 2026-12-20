@@ -1,0 +1,17 @@
+{
+ "_comment": "Sanitized type-71 card attachments as JSON strings (not raw frames). A.code, cId and all URL query values / cdn paths replaced with X. 2026-12-20.",
+ "cards": [
+  {
+   "type": 71,
+   "message": "GS25 선물을 보냈어요.",
+   "attachment": "{\"P\":{\"TP\":\"Feed\",\"ME\":\"GS25 선물을 보냈어요.\",\"SID\":\"gift\",\"DID\":\"https://gift.kakao.com\",\"SNM\":\"카카오톡 선물하기\",\"SIC\":\"https://gift-s.kakaocdn.net/XX/XXXX/XXXXXX/XXXX_XX_XXXXXXX.XXX\",\"SL\":{\"LPC\":\"https://gift.kakao.com\",\"LMO\":\"https://gift.kakao.com\",\"LAA\":true},\"VA\":\"5.7.5\",\"VI\":\"5.7.5\",\"VW\":\"2.2.3\",\"VM\":\"2.1.4\",\"FW\":false,\"AD\":false,\"KV\":true,\"A\":{\"version\":3,\"code\":\"XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\",\"createdAt\":1797770670804}},\"C\":{\"THL\":[{\"TH\":{\"THU\":\"https://t1.kakaocdn.net/XXXX/XXXXXXX-XXXX/XXXXXXXXX/XXXXXXXXXX_XXXXXXXXXXXXXXXXXXX.XXX\",\"W\":600,\"H\":660},\"L\":{\"LMO\":\"https://gift.kakao.com/ra?url=XXXXXXXXXXXX&cId=XXXXXXXXXX&input_channel_id=XXXX\",\"LAA\":true}}],\"HD\":{\"TD\":{\"T\":\"GS25 선물을 보냈어요.\"}},\"IMT\":{\"TD\":{\"T\":\"퍼페티)츄파춥스\",\"D\":\"GS25\"},\"THU\":\"https://st.kakaocdn.net/XXXXXXX/XXXX/XXXXXXX/XXXXXXXXXXXXXX_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX.XXX\"},\"TI\":{\"FT\":true,\"TD\":{}},\"BUL\":[{\"BU\":{\"T\":\"선물 확인하기\",\"SR\":\"receiver\",\"HL\":true},\"L\":{\"LPC\":\"https://gift.kakao.com/ra?url=XXXXXXXXXXX&cId=XXXXXXXXXX&inputChannelId=XXXX\",\"LMO\":\"https://gift.kakao.com/ra?url=XXXXXXXXXXX&cId=XXXXXXXXXX&input_channel_id=XXXX\",\"LAA\":true}},{\"BU\":{\"T\":\"주문내역 보기\",\"SR\":\"sender\",\"HL\":true},\"L\":{\"LPC\":\"https://gift.kakao.com/ra?url=XXXXXXXXXXXXXX&cId=XXXXXXXXXX&inputChannelId=XXXX\",\"LMO\":\"https://gift.kakao.com/ra?url=XXXXXXXXXXXXXX&cId=XXXXXXXXXX&input_channel_id=XXXX\",\"LAA\":true}}],\"BUT\":1}}",
+   "msgId": 0,
+   "referer": 0,
+   "note": "gift card (카카오톡 선물하기), received in 1:1 from peer phone"
+  }
+ ],
+ "notes": {
+  "gift": "[관찰] gift = type 71 card with P.SID 'gift', P.SNM service name, P.SIC icon, P.SL service link, P.FW false (not forwardable), P.AD, P.KV, P.A.version 3; C.HD.TD.T header, C.IMT{TD{T item name, D brand}, THU image}, C.THL thumbnail, C.BUL[0].BU{T label, SR 'receiver' (button shown to receiver only), HL true}, C.BUT 1. chatLog msgId 0 and referer 0 (server-originated). Links carry gift ids (cId): treat as sensitive, never log.",
+  "card_fields_seen": "[관찰] P: TP, ME, SID, DID, SNM, SIC, SL, VA, VI, VW, VM, FW, AD, KV, A, RF. C: TI(TD,FT,L), HD(TD), IMT(TD,THU), THC, THL(TH{THU,W,H},L), BUL(BU{T,SR,HL},L), BUT. L: LPC, LMO, LCA, LCI, LCP, LCM, LAA."
+ }
+}

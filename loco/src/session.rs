@@ -1,0 +1,938 @@
+//! Blocking Windows Qt session. The caller drives idle PINGs and room ticks via next_event.
+
+mod edit;
+mod sync;
+pub use sync::{BotList, MsgIdCounter, ReactionState, RecentLogs, SyncState, RECENT_LOGS_PER_CHAT};
+
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::io::{self, ErrorKind};
+use std::net::{TcpStream, ToSocketAddrs};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use rustls::RootCertStore;
+
+use crate::bson::{Document, Value};
+use crate::profile::ClientProfile;
+use crate::transport::{LocoConn, TimedStream, TlsTarget};
+use crate::winqt::token::{Renewal, SessionFile};
+use crate::winqt::{
+    self, ChatLog, EmoticonSpec, ForwardReply, LoginList, Push, ReplySource, WriteReply,
+};
+use crate::{reply_status, Error, Packet, Result};
+
+const REPLY_TIMEOUT: Duration = Duration::from_secs(30);
+const CHECKIN_NAME: &str = "ticket-loco.kakao.com";
+
+#[derive(Clone, Copy, Debug)]
+pub struct Delays {
+    /// Offsets from LOGINLIST for SETST, GETMETAS, MEMBER, BLSYNC and MCHATLOGS.
+    pub post_login: [Duration; 5],
+    /// None uses 120 ms per Unicode scalar, clamped to 1..=6 seconds.
+    pub typing: Option<Duration>,
+    /// Selection delay for emoticons and forwarding.
+    pub emoticon: Duration,
+}
+
+impl Default for Delays {
+    fn default() -> Self {
+        Self {
+            post_login: [509, 532, 543, 749, 841].map(Duration::from_millis),
+            typing: None,
+            emoticon: Duration::from_secs(2),
+        }
+    }
+}
+
+impl Delays {
+    pub const ZERO: Self = Self {
+        post_login: [Duration::ZERO; 5],
+        typing: Some(Duration::ZERO),
+        emoticon: Duration::ZERO,
+    };
+
+    fn typing_time(&self, text: &str) -> Duration {
+        self.typing.unwrap_or_else(|| {
+            let chars = text.chars().take(50).count() as u64;
+            Duration::from_millis((120 * chars).clamp(1000, 6000))
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct WriteLimits {
+    pub min_interval: Duration,
+    pub per_minute: usize,
+}
+
+impl Default for WriteLimits {
+    fn default() -> Self {
+        Self {
+            min_interval: Duration::from_millis(1500),
+            per_minute: 10,
+        }
+    }
+}
+
+#[derive(Default)]
+struct WriteWindow {
+    limits: WriteLimits,
+    attempts: VecDeque<Instant>,
+}
+
+impl WriteWindow {
+    fn check(&mut self, now: Instant) -> Result<()> {
+        let minute = Duration::from_secs(60);
+        let too_soon = self.attempts.back()
+            .is_some_and(|&last| now.duration_since(last) < self.limits.min_interval);
+        if too_soon {
+            return Err(Error::RateLimited);
+        }
+        while self.attempts.front().is_some_and(|&t| now.duration_since(t) >= minute) {
+            self.attempts.pop_front();
+        }
+        if self.attempts.len() >= self.limits.per_minute {
+            return Err(Error::RateLimited);
+        }
+        Ok(())
+    }
+}
+
+pub struct SessionConfig {
+    pub profile: ClientProfile,
+    pub user_id: i64,
+    pub duuid: String,
+    pub oauth_token: String,
+    /// Only file-backed sessions with a refresh token can rotate credentials.
+    pub renewal: Option<Renewal>,
+    /// None resolves the ticket service at login time.
+    pub checkin_target: Option<TlsTarget>,
+    pub loco_sni: String,
+    pub root_store: Option<RootCertStore>,
+    /// Run presence and synchronization after LOGINLIST (default true).
+    pub post_login: bool,
+    pub known_user_ids: HashSet<i64>,
+    pub sync_state: SyncState,
+    pub delays: Delays,
+    /// Acknowledge incoming MSGs in open rooms. Explicit open/send receipts remain.
+    pub auto_read: bool,
+    /// Monotonic clock for room ticks only. Transport deadlines always use real time.
+    pub room_clock: Arc<dyn Fn() -> Instant + Send + Sync>,
+    pub write_limits: WriteLimits,
+}
+
+impl SessionConfig {
+    pub fn from_file(profile: ClientProfile, path: &std::path::Path) -> Result<Self> {
+        let path = path.canonicalize()?;
+        let data = SessionFile::load(&path)?;
+        let renewal = data.refresh_token.as_deref().is_some_and(|s| !s.trim().is_empty())
+            .then(|| Renewal::new(path, profile, &data));
+        let mut cfg = Self::new(profile, data.user_id, data.duuid, data.oauth_token);
+        cfg.renewal = renewal;
+        Ok(cfg)
+    }
+
+    /// HTTP only. Returns whether the refresh token changed.
+    pub fn renew_token(&mut self) -> Result<bool> {
+        let renewal = self.renewal.as_ref().ok_or(Error::Malformed("missing refresh_token"))?;
+        let (access, rotated) = renewal.renew()?;
+        self.oauth_token = access;
+        Ok(rotated)
+    }
+
+    pub fn new(profile: ClientProfile, user_id: i64, duuid: String, oauth_token: String) -> Self {
+        Self {
+            profile,
+            user_id,
+            duuid,
+            oauth_token,
+            renewal: None,
+            checkin_target: None,
+            loco_sni: "kakao.com".into(),
+            root_store: None,
+            post_login: true,
+            known_user_ids: HashSet::new(),
+            sync_state: SyncState::default(),
+            delays: Delays::default(),
+            auto_read: true,
+            room_clock: Arc::new(Instant::now),
+            write_limits: WriteLimits::default(),
+        }
+    }
+}
+
+fn target(host: &str, port: u16, server_name: String) -> Result<TlsTarget> {
+    let connect_addr = (host, port)
+        .to_socket_addrs()?
+        .next()
+        .ok_or(Error::Malformed("empty address list"))?;
+    Ok(TlsTarget {
+        connect_addr,
+        server_name,
+    })
+}
+
+fn check_reply(packet: &Packet, method: &str) -> Result<()> {
+    if packet.header.method != method {
+        return Err(Error::Malformed("reply method"));
+    }
+    if packet.header.status != 0 {
+        return Err(Error::Status(i32::from(packet.header.status)));
+    }
+    match reply_status(packet)? {
+        0 => Ok(()),
+        status => Err(Error::Status(status)),
+    }
+}
+
+struct OpenRoom {
+    started: Instant,
+    // Send-only opens keep the observed ACTION sequence until explicitly opened.
+    last_tick: Option<u64>,
+    // Initial own watermark, then the last SYNCMSG max, independent of NOTIREAD.
+    cur: i64,
+}
+
+#[derive(Clone, Copy)]
+enum Control {
+    BlockSync,
+    Ping,
+    Read { chat: i64, watermark: i64 },
+    Sync { chat: i64, cur: i64, max: i64 },
+    Get { chat: i64, log: i64 },
+    Member { chat: i64, bot: i64 },
+}
+
+impl Control {
+    fn method(self) -> &'static str {
+        match self {
+            Self::BlockSync => "BLSYNC",
+            Self::Ping => "PING",
+            Self::Read { .. } => "NOTIREAD",
+            Self::Sync { .. } => "SYNCMSG",
+            Self::Get { .. } => "GETMSGS",
+            Self::Member { .. } => "MEMBER",
+        }
+    }
+}
+
+pub struct Session<S: TimedStream = TcpStream> {
+    conn: LocoConn<S>,
+    renewal: Option<Renewal>,
+    queued: VecDeque<Push>,
+    state: SyncState,
+    user_id: i64,
+    delays: Delays,
+    opened: HashMap<i64, OpenRoom>,
+    room_clock: Arc<dyn Fn() -> Instant + Send + Sync>,
+    auto_read: bool,
+    writes: WriteWindow,
+    ended: Option<&'static str>,
+    idle_since: Instant,
+    ping_interval: Duration,
+    // Control traffic is independent of the application's current request.
+    pending: HashMap<u32, (Control, Option<Instant>)>,
+}
+
+impl Session {
+    /// Return the authenticated session and the LOGINLIST reply body.
+    pub fn login(cfg: SessionConfig) -> Result<(Self, Document)> {
+        Self::login_with(cfg, LocoConn::connect)
+    }
+}
+
+impl<S: TimedStream> Session<S> {
+    /// Inject a verified connection factory for both legs, including offline tests.
+    pub fn login_with(
+        cfg: SessionConfig,
+        mut connect: impl FnMut(TlsTarget, Option<RootCertStore>) -> io::Result<LocoConn<S>>,
+    ) -> Result<(Self, Document)> {
+        let checkin_target = match cfg.checkin_target {
+            Some(target) => target,
+            None => target(CHECKIN_NAME, 995, CHECKIN_NAME.into())?,
+        };
+        let mut open = || -> Result<LocoConn<S>> {
+            let mut ticket = connect(checkin_target.clone(), cfg.root_store.clone())?;
+            let body = winqt::checkin(&cfg.profile, cfg.user_id);
+            let request = ticket.next_request("CHECKIN", body.encode());
+            ticket.send(&request)?;
+            let reply = ticket.recv_until(Instant::now() + REPLY_TIMEOUT)?;
+            if reply.header.packet_id != request.header.packet_id {
+                return Err(Error::Malformed("CHECKIN packet id"));
+            }
+            check_reply(&reply, "CHECKIN")?;
+            let (host, port) = winqt::checkin_endpoint(&reply.body)?;
+            drop(ticket);
+            let mut conn = connect(target(&host, port, cfg.loco_sni.clone())?, cfg.root_store.clone())?;
+            conn.set_next_request_id(2);
+            Ok(conn)
+        };
+        // Snapshot only cursors for the login plan. Do not clone cached attachments.
+        let previous = SyncState {
+            last_log_id: cfg.sync_state.last_log_id.clone(),
+            meta_revision: cfg.sync_state.meta_revision.clone(),
+            ..Default::default()
+        };
+        let mut session = Self {
+            conn: open()?,
+            renewal: cfg.renewal,
+            queued: VecDeque::new(),
+            idle_since: Instant::now(),
+            ping_interval: Duration::from_secs(cfg.profile.ping_interval_secs),
+            pending: HashMap::new(),
+            state: cfg.sync_state,
+            user_id: cfg.user_id,
+            delays: cfg.delays,
+            opened: HashMap::new(),
+            room_clock: cfg.room_clock,
+            auto_read: cfg.auto_read,
+            writes: WriteWindow {
+                limits: cfg.write_limits,
+                ..Default::default()
+            },
+            ended: None,
+        };
+        let mut login = LoginList {
+            duuid: cfg.duuid,
+            oauth_token: cfg.oauth_token,
+            chat_ids: vec![],
+            max_ids: vec![],
+            last_token_id: 0,
+            lbk: 0,
+            rp: [0, 0, 0xff, 0xff, 0, 0],
+            pcst: 1,
+        };
+        // Match the LOGINLIST packet before interpreting its status. A control
+        // reply interleaved with login may fail with the same status code.
+        let id = session.send("LOGINLIST", &login.to_document(&cfg.profile))?;
+        let (_, reply) = session.wait_matching(&[(id, "LOGINLIST")], Instant::now() + REPLY_TIMEOUT)?;
+        let reply = match (check_reply(&reply, "LOGINLIST"), &session.renewal) {
+            (Ok(()), _) => reply,
+            // [추정] Older clients treat -950 as expiration. Not observed on win_qt.
+            (Err(Error::Status(-950)), Some(renewal)) => {
+                (login.oauth_token, _) = renewal.renew()?;
+                drop(session.conn);
+                session.conn = open()?;
+                session.pending.clear();
+                session.queued.clear();
+                session.send_request("LOGINLIST", login.to_document(&cfg.profile))?
+            }
+            (Err(error), _) => return Err(error),
+        };
+        let start = Instant::now();
+        let login = Document::decode(&reply.body)?;
+        let mut known = cfg.known_user_ids;
+        known.insert(cfg.user_id);
+        let plan = session.state.login_plan(&login, &previous, known)?;
+        if cfg.post_login {
+            session.post_login(start, plan)?;
+        }
+        Ok((session, login))
+    }
+
+    /// Renew after an HTTP 401 without disturbing LOCO. Returns whether the
+    /// refresh token rotated. No automatic timer or HTTP request replay.
+    pub fn renew_token(&mut self) -> Result<bool> {
+        self.active()?;
+        let renewal = self.renewal.as_ref().ok_or(Error::Malformed("missing refresh_token"))?;
+        renewal.renew().map(|(_, rotated)| rotated)
+    }
+
+    pub fn sync_state(&self) -> &SyncState {
+        &self.state
+    }
+
+    /// Quote an exact chat/log pair, including logs restored at login.
+    pub fn reply_source(&self, chat_id: i64, log_id: i64) -> Option<&ReplySource> {
+        self.state.recent_logs.quote(chat_id, log_id)
+    }
+
+    /// Retrieve the original log. Forwarding still checks its type before I/O.
+    pub fn forward_source(&self, chat_id: i64, log_id: i64) -> Option<&ChatLog> {
+        self.state.recent_logs.get(chat_id, log_id)
+            .filter(|log| log.kind != 0 && !log.is_deleted())
+    }
+
+    fn post_login(&mut self, start: Instant, mut plan: sync::LoginPlan) -> Result<()> {
+        let [presence, metas, members, block, history] = self.delays.post_login;
+        self.pace(start, presence)?;
+        self.send_request("SETST", winqt::setst(1))?;
+        if !plan.metas.is_empty() {
+            self.pace(start, metas)?;
+            self.send_request("GETMETAS", winqt::getmetas(&plan.metas))?;
+        }
+        self.pace(start, members)?;
+        if let Some((last, ids)) = plan.members.pop() {
+            for (chat, users) in plan.members {
+                self.send_request("MEMBER", winqt::member(chat, &users))?;
+            }
+            let member = self.conn.next_request("MEMBER", winqt::member(last, &ids).encode());
+            let token = self.conn.next_request("GETTOKEN", winqt::gettoken().encode());
+            self.conn.send_pair(&member, &token)?;
+            self.wait_for(vec![
+                (member.header.packet_id, "MEMBER"),
+                (token.header.packet_id, "GETTOKEN"),
+            ])?;
+        } else {
+            self.send_request("GETTOKEN", winqt::gettoken())?;
+        }
+        self.pace(start, block)?;
+        // Neither timeline contains a BLSYNC response. Accept a late one.
+        self.control(Control::BlockSync)?;
+        if !plan.chat_ids.is_empty() {
+            self.pace(start, history)?;
+            self.send_request("MCHATLOGS", winqt::mchatlogs(&plan.chat_ids, &plan.sinces))?;
+        }
+        Ok(())
+    }
+
+    fn active(&self) -> Result<()> {
+        match self.ended {
+            Some(method) => Err(Error::SessionEnded(method)),
+            None => Ok(()),
+        }
+    }
+
+    fn send(&mut self, method: &str, body: &Document) -> Result<u32> {
+        self.active()?;
+        if matches!(method, "NOTIREAD" | "SYNCMSG") {
+            let chat = winqt::optional_int(body, "chatId")?.ok_or(Error::Malformed("chatId"))?;
+            if !self.opened.contains_key(&chat) {
+                return Err(Error::Malformed("closed room"));
+            }
+        }
+        let bytes = body.encode();
+        if matches!(method, "WRITE" | "FORWARD") {
+            let now = Instant::now();
+            self.writes.check(now)?;
+            // A failed transport write may still have delivered the frame.
+            self.writes.attempts.push_back(now);
+        }
+        // Consume before transport, including on uncertain delivery. Raw callers
+        // supply their own ID, so resume immediately after the actual wire value.
+        if let ("WRITE" | "WRITEMEDIA", Some(&Value::Int32(id))) = (method, body.get("msgId")) {
+            if let Ok(mut counter) = MsgIdCounter::new(id) {
+                counter.take();
+                self.state.msg_id_counter = Some(counter);
+            }
+        }
+        let packet = self.conn.next_request(method, bytes);
+        self.conn.send(&packet)?;
+        self.idle_since = Instant::now();
+        Ok(packet.header.packet_id)
+    }
+
+    fn sync_body(&self, chat: i64, cur: i64, max: i64) -> Document {
+        let cnt = self.state.recent_logs.count_between(chat, cur, max);
+        winqt::syncmsg(chat, cnt, cur, max)
+    }
+
+    fn merge_sync(&mut self, chat: i64, packet: &Packet) -> Result<()> {
+        let reply = winqt::SyncMsgReply::parse(&Document::decode(&packet.body)?)?;
+        if reply.chat_logs.iter().any(|log| log.chat_id != chat) {
+            return Err(Error::Malformed("SYNCMSG chatId"));
+        }
+        let mut edits = Vec::new();
+        for log in reply.chat_logs {
+            self.state.advance(chat, log.log_id);
+            if let Some(feed) = log.feed().filter(|f| f.feed_type == 25) {
+                edits.push(feed);
+            }
+            self.state.recent_logs.remember(log);
+        }
+        for feed in edits {
+            self.refresh_edit(chat, &feed)?;
+        }
+        Ok(())
+    }
+
+    fn control(&mut self, control: Control) -> Result<()> {
+        let body = match control {
+            Control::BlockSync => winqt::blsync(1, 1),
+            Control::Ping => winqt::ping(),
+            Control::Read { chat, watermark } => winqt::notiread(chat, watermark),
+            Control::Sync { chat, cur, max } => self.sync_body(chat, cur, max),
+            Control::Get { chat, log } => winqt::getmsgs(chat, &[log]),
+            Control::Member { chat, bot } => winqt::member_request(chat, &[bot]),
+        };
+        let id = self.send(control.method(), &body)?;
+        let deadline = (!matches!(control, Control::BlockSync)).then(|| Instant::now() + REPLY_TIMEOUT);
+        self.pending.insert(id, (control, deadline));
+        Ok(())
+    }
+
+    // Coalesce missed ticks without shifting the next boundary or blocking on
+    // a second request while the application is already waiting for a reply.
+    fn room_ticks(&mut self, mut until: Instant) -> Result<Instant> {
+        const PERIOD: u64 = 60;
+        let real_now = Instant::now();
+        let now = (self.room_clock)();
+        let mut due = Vec::new();
+        for (&chat, room) in &mut self.opened {
+            let Some(last) = &mut room.last_tick else { continue };
+            let elapsed = now.saturating_duration_since(room.started);
+            let tick = elapsed.as_secs() / PERIOD;
+            let offset = elapsed - Duration::from_secs(tick * PERIOD);
+            until = until.min(real_now + (Duration::from_secs(PERIOD) - offset));
+            if tick > *last {
+                *last = tick;
+                let max = self.state.last_log(chat);
+                if max > room.cur {
+                    due.push(Control::Sync { chat, cur: room.cur, max });
+                    room.cur = max;
+                }
+            }
+        }
+        for control in due {
+            self.control(control)?;
+        }
+        Ok(until)
+    }
+
+    fn receive(&mut self, deadline: Instant) -> Result<Option<Packet>> {
+        self.active()?;
+        let deadline = self.room_ticks(deadline)?;
+        let expires = self.pending.values().filter_map(|(_, time)| *time).min();
+        let until = expires.map_or(deadline, |t| t.min(deadline));
+        let packet = match self.conn.recv_until(until) {
+            Ok(packet) => packet,
+            Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {
+                if expires.is_some_and(|t| t <= Instant::now()) {
+                    return Err(Error::Io(ErrorKind::TimedOut));
+                }
+                return Ok(None);
+            }
+            Err(e) => return Err(e.into()),
+        };
+        self.idle_since = Instant::now();
+        match packet.header.method.as_str() {
+            "KICKOUT" => self.ended = Some("KICKOUT"),
+            "CHANGESVR" => self.ended = Some("CHANGESVR"),
+            _ => (),
+        }
+        self.active()?;
+        if let Some((control, _)) = self.pending.remove(&packet.header.packet_id) {
+            check_reply(&packet, control.method())?;
+            match control {
+                Control::Read { chat, watermark } => self.state.read_through(chat, watermark),
+                Control::Sync { chat, .. } => self.merge_sync(chat, &packet)?,
+                Control::Get { chat, log } => self.merge_getmsgs(chat, log, &packet)?,
+                _ => (),
+            }
+            return Ok(None);
+        }
+        Ok(Some(packet))
+    }
+
+    fn push(&mut self, packet: Packet) -> Result<()> {
+        // Keep the original type-0 log for history counts and edit/delete handling.
+        let incoming = if packet.header.method == "FEED" {
+            let msg = winqt::MsgPush::parse(&Document::decode(&packet.body)?)?;
+            let event = Push::feed(&msg)?;
+            if let Push::BotChanged { added: true, bot, .. } = &event {
+                // One lookup per new add FEED, none for CHGMETA or history.
+                if self.state.recent_logs.get(msg.chat_id, msg.log_id).is_none() {
+                    self.control(Control::Member { chat: msg.chat_id, bot: bot.user_id })?;
+                }
+            }
+            self.state.advance(msg.chat_id, msg.log_id);
+            if let Some(feed) = msg.chat_log.feed() {
+                self.refresh_edit(msg.chat_id, &feed)?;
+            }
+            self.state.recent_logs.remember(msg.chat_log);
+            event
+        } else {
+            Push::from_packet(&packet)?
+        };
+        match &incoming {
+            Push::Bots { chat_id, bots, revision, .. } => {
+                if self.state.bots.get(chat_id).is_none_or(|old| old.revision < *revision) {
+                    self.state.bots.insert(*chat_id, BotList { revision: *revision, bots: bots.clone() });
+                }
+            }
+            Push::Reactions { chat_id, log_id, revision, reactions, mine } => {
+                if self.state.recent_logs.get(*chat_id, *log_id).is_some() {
+                    self.state.recent_logs.update_reactions(*chat_id, *log_id, ReactionState {
+                        revision: *revision,
+                        reactions: reactions.clone(),
+                        mine: mine.clone(),
+                    });
+                }
+            }
+            Push::Msg(msg) => {
+                self.state.advance(msg.chat_id, msg.log_id);
+                self.state.recent_logs.remember(msg.chat_log.clone());
+                if msg.chat_log.kind == 0 {
+                    if let Some(feed) = msg.chat_log.feed() {
+                        self.refresh_edit(msg.chat_id, &feed)?;
+                    }
+                    return Ok(());
+                }
+                if self.auto_read && self.opened.contains_key(&msg.chat_id) {
+                    // Do not recursively wait here: another reply can arrive first.
+                    self.control(Control::Read { chat: msg.chat_id, watermark: msg.log_id })?;
+                }
+            }
+            Push::SyncModMsg(edit) => {
+                // An unseen target must not qualify itself for a refresh.
+                let refresh = self.edit_refresh(edit.chat_id, &edit.feed);
+                self.record_edit(edit);
+                if let Some(control) = refresh {
+                    self.control(control)?;
+                }
+            }
+            Push::SyncDlMsg(delete) => {
+                self.state.advance(delete.chat_id, delete.log_id);
+                self.state.recent_logs.remember(delete.chat_log.clone());
+            }
+            Push::DecUnread(read) if read.user_id == self.user_id => {
+                self.state.read_through(read.chat_id, read.watermark);
+                self.queued.push_back(Push::SelfDecUnread(read.clone()));
+                return Ok(());
+            }
+            _ => (),
+        }
+        self.queued.push_back(incoming);
+        Ok(())
+    }
+
+    // Keep handling messages and terminal pushes during typing and startup.
+    fn pace(&mut self, start: Instant, delay: Duration) -> Result<()> {
+        let until = start.checked_add(delay).ok_or(Error::Malformed("delay"))?;
+        while Instant::now() < until {
+            if let Some(packet) = self.receive(until)? {
+                self.push(packet)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn wait_matching(&mut self, expected: &[(u32, &str)], deadline: Instant) -> Result<(usize, Packet)> {
+        while Instant::now() < deadline {
+            let Some(packet) = self.receive(deadline)? else {
+                continue;
+            };
+            if let Some(i) = expected.iter().position(|&(id, _)| id == packet.header.packet_id) {
+                return Ok((i, packet));
+            }
+            self.push(packet)?;
+        }
+        Err(Error::Io(ErrorKind::TimedOut))
+    }
+
+    fn wait_for(&mut self, mut expected: Vec<(u32, &str)>) -> Result<Packet> {
+        let deadline = Instant::now() + REPLY_TIMEOUT;
+        loop {
+            let (i, packet) = self.wait_matching(&expected, deadline)?;
+            let (_, method) = expected.swap_remove(i);
+            check_reply(&packet, method)?;
+            if expected.is_empty() {
+                return Ok(packet);
+            }
+        }
+    }
+
+    fn write_request(&mut self, body: Document) -> Result<(Packet, WriteReply)> {
+        let chat = winqt::optional_int(&body, "chatId")?.ok_or(Error::Malformed("chatId"))?;
+        let message = winqt::optional_int(&body, "msgId")?.ok_or(Error::Malformed("msgId"))?;
+        let kind = winqt::kind(&body)?;
+        if matches!(kind, 1 | 26) {
+            let Some(Value::String(text)) = body.get("msg") else {
+                return Err(Error::Malformed("msg"));
+            };
+            winqt::validate_text(text)?;
+        }
+        // A delete may have arrived during ACTION or the typing delay.
+        if kind == 26 {
+            if let Some(Value::String(extra)) = body.get("extra") {
+                if let Ok(reply) = winqt::Reply::parse(extra) {
+                    self.state.recent_logs.check_source(chat, reply.src_log_id)?;
+                }
+            }
+        }
+        let id = self.send("WRITE", &body)?;
+        let packet = self.wait_for(vec![(id, "WRITE")])?;
+        let doc = Document::decode(&packet.body)?;
+        let reply = WriteReply::parse(&doc)?;
+        if chat != reply.chat_id || message != reply.msg_id {
+            return Err(Error::Malformed("WRITE identity"));
+        }
+        let log = reply.confirmed_log(&body, &doc, self.user_id)?;
+        self.state.advance(reply.chat_id, reply.log_id);
+        self.state.recent_logs.remember(log);
+        Ok((packet, reply))
+    }
+
+    fn forward_request(&mut self, body: Document) -> Result<(Packet, i64)> {
+        winqt::validate_forward_type(winqt::kind(&body)?)?;
+        let chat = winqt::optional_int(&body, "chatId")?.ok_or(Error::Malformed("chatId"))?;
+        let source = winqt::optional_int(&body, "fromLogId")?.ok_or(Error::Malformed("fromLogId"))?;
+        if let Some(from) = winqt::optional_int(&body, "fromChatId")? {
+            self.state.recent_logs.check_source(from, source)?;
+        }
+        let id = self.send("FORWARD", &body)?;
+        let packet = self.wait_for(vec![(id, "FORWARD")])?;
+        let mut reply = ForwardReply::parse(&Document::decode(&packet.body)?)?;
+        if reply.chat_id != chat || reply.chat_log.msg_id != source {
+            return Err(Error::Malformed("FORWARD identity"));
+        }
+        if reply.chat_log.author_id == 0 {
+            reply.chat_log.author_id = self.user_id;
+        }
+        self.state.advance(chat, reply.log_id);
+        self.state.recent_logs.remember(reply.chat_log);
+        Ok((packet, reply.log_id))
+    }
+
+    /// Send once. A missing reply leaves delivery uncertain and is never retried.
+    /// NOTIREAD and SYNCMSG require an open room, including for raw requests.
+    pub fn send_request(&mut self, method: &str, body: Document) -> Result<Packet> {
+        if matches!(method, "MODIFYMSG" | "DELETEMSG") {
+            return self.change_request(method, body);
+        }
+        if method == "WRITE" {
+            return self.write_request(body).map(|(packet, _)| packet);
+        }
+        if method == "FORWARD" {
+            return self.forward_request(body).map(|(packet, _)| packet);
+        }
+        if method == "CHATONROOM" {
+            return self.room_request(body).map(|(packet, _)| packet);
+        }
+        let id = self.send(method, &body)?;
+        let packet = self.wait_for(vec![(id, method)])?;
+        match method {
+            "MCHATLOGS" => {
+                for (chat, feed) in self.state.history(&Document::decode(&packet.body)?)? {
+                    self.refresh_edit(chat, &feed)?;
+                }
+            }
+            "SYNCMSG" => {
+                let chat = winqt::optional_int(&body, "chatId")?.ok_or(Error::Malformed("chatId"))?;
+                self.merge_sync(chat, &packet)?;
+            }
+            _ => (),
+        }
+        Ok(packet)
+    }
+
+    /// Drain queued events first. None indicates the caller's timeout elapsed.
+    pub fn next_event(&mut self, timeout: Duration) -> Result<Option<Push>> {
+        self.active()?;
+        let deadline = Instant::now()
+            .checked_add(timeout)
+            .ok_or(Error::Malformed("timeout"))?;
+        loop {
+            if !self.queued.is_empty() {
+                self.room_ticks(deadline)?;
+                // A queued message can have been superseded while waiting for a reply.
+                let original = match self.queued.front() {
+                    Some(Push::Msg(msg)) => Some(&msg.chat_log),
+                    Some(Push::SyncModMsg(edit)) => Some(&edit.modified_chat_log),
+                    _ => None,
+                };
+                if let Some(log) = original {
+                    let recent = &self.state.recent_logs;
+                    if log.is_deleted() || recent.check_source(log.chat_id, log.log_id).is_err()
+                        || recent.get(log.chat_id, log.log_id).is_some_and(|r| r.revision > log.revision)
+                    {
+                        self.queued.pop_front();
+                        continue;
+                    }
+                }
+                return Ok(self.queued.pop_front());
+            }
+            let mut until = deadline;
+            if !self.pending.values().any(|p| matches!(p.0, Control::Ping)) && !self.ping_interval.is_zero() {
+                let due = self
+                    .idle_since
+                    .checked_add(self.ping_interval)
+                    .ok_or(Error::Malformed("PING interval"))?;
+                let now = Instant::now();
+                if due <= now && now < deadline {
+                    self.control(Control::Ping)?;
+                } else {
+                    until = due.min(deadline);
+                }
+            }
+            if let Some(packet) = self.receive(until)? {
+                self.push(packet)?;
+            } else if Instant::now() >= deadline {
+                return Ok(None);
+            }
+        }
+    }
+
+    fn room_request(&mut self, body: Document) -> Result<(Packet, i64)> {
+        let chat = winqt::optional_int(&body, "chatId")?.ok_or(Error::Malformed("chatId"))?;
+        let id = self.send("CHATONROOM", &body)?;
+        let packet = self.wait_for(vec![(id, "CHATONROOM")])?;
+        let reply = winqt::ChatOnRoomReply::parse(&Document::decode(&packet.body)?)?;
+        if reply.c.is_some_and(|id| id != chat) {
+            return Err(Error::Malformed("CHATONROOM chatId"));
+        }
+        if let Some(o) = reply.o {
+            // The response is i64, but the next request must always be i32.
+            self.state.room_tokens.insert(chat, i32::try_from(o).unwrap_or_default());
+        }
+        if let Some(last) = reply.l {
+            self.state.advance(chat, last);
+        }
+        let cur = reply.own_watermark(self.user_id).unwrap_or_else(|| self.state.read_position(chat));
+        self.state.read_through(chat, cur);
+        Ok((packet, cur))
+    }
+
+    fn enter_room(&mut self, chat: i64) -> Result<()> {
+        self.active()?;
+        if !self.opened.contains_key(&chat) {
+            let started = (self.room_clock)();
+            let token = self.state.room_tokens.get(&chat).copied().unwrap_or_default();
+            let (_, cur) = self.room_request(winqt::chatonroom(chat, token))?;
+            self.opened.insert(chat, OpenRoom { started, last_tick: None, cur });
+            if let Err(e) = self.mark_read(chat, self.state.last_log(chat)) {
+                self.close_room(chat);
+                return Err(e);
+            }
+        }
+        Ok(())
+    }
+
+    /// Open for listening. Receipts do not advance the SYNCMSG cursor.
+    pub fn open_room(&mut self, chat_id: i64) -> Result<()> {
+        self.enter_room(chat_id)?;
+        let Some(room) = self.opened.get(&chat_id) else { return Ok(()) };
+        if room.last_tick.is_some() {
+            return Ok(());
+        }
+        let max = self.state.last_log(chat_id);
+        let body = self.sync_body(chat_id, room.cur, max);
+        if let Err(e) = self.send_request("SYNCMSG", body) {
+            self.close_room(chat_id);
+            return Err(e);
+        }
+        if let Some(room) = self.opened.get_mut(&chat_id) {
+            room.cur = max;
+            room.last_tick = Some(0);
+        }
+        Ok(())
+    }
+
+    /// Stop automatic receipts and synchronization without sending a packet.
+    pub fn close_room(&mut self, chat_id: i64) {
+        self.opened.remove(&chat_id);
+    }
+
+    pub fn send_text(&mut self, chat_id: i64, text: &str) -> Result<WriteReply> {
+        winqt::validate_text(text)?;
+        self.send_message(chat_id, self.delays.typing_time(text), |id| {
+            winqt::write(chat_id, text, id)
+        })
+    }
+
+    /// Send an observed desktop type-20 sticker. Large stickers are receive-only.
+    pub fn send_emoticon(
+        &mut self,
+        chat_id: i64,
+        spec: &EmoticonSpec,
+        text: Option<&str>,
+    ) -> Result<WriteReply> {
+        spec.validate_send()?;
+        self.send_message(chat_id, self.delays.emoticon, |id| {
+            winqt::write_emoticon(chat_id, spec, text, id)
+        })
+    }
+
+    pub fn send_reply(
+        &mut self,
+        chat_id: i64,
+        source: &ReplySource,
+        text: &str,
+        emoticon: Option<&EmoticonSpec>,
+    ) -> Result<WriteReply> {
+        winqt::validate_text(text)?;
+        self.state.recent_logs.check_source(chat_id, source.log_id)?;
+        if let Some(spec) = emoticon {
+            spec.validate_send()?;
+        }
+        self.send_message(chat_id, self.delays.typing_time(text), |id| {
+            winqt::write_reply(chat_id, source, text, emoticon, id)
+        })
+    }
+
+    /// Share a log without opening the target room or changing its read watermark.
+    pub fn forward(&mut self, chat_id: i64, source: &ChatLog) -> Result<i64> {
+        self.active()?;
+        if source.chat_id <= 0 || source.log_id <= 0 || chat_id <= 0 {
+            return Err(Error::Malformed("forward source or target"));
+        }
+        source.validate_forward()?;
+        self.state.recent_logs.check_source(source.chat_id, source.log_id)?;
+        self.writes.check(Instant::now())?;
+        self.pace(Instant::now(), self.delays.emoticon)?;
+        // An edit or deletion can arrive during selection.
+        let recent = &self.state.recent_logs;
+        recent.check_source(source.chat_id, source.log_id)?;
+        let source = recent.get(source.chat_id, source.log_id).unwrap_or(source);
+        if source.kind == 1 {
+            let id = self.state.msg_id_counter.get_or_insert_default().peek();
+            let body = winqt::write_share(chat_id, &source.message, id);
+            return self.write_request(body).map(|(_, reply)| reply.log_id);
+        }
+        let body = winqt::try_forward(chat_id, source)?;
+        self.forward_request(body).map(|(_, log_id)| log_id)
+    }
+
+    fn send_message(
+        &mut self,
+        chat_id: i64,
+        delay: Duration,
+        build: impl FnOnce(i32) -> Document,
+    ) -> Result<WriteReply> {
+        self.active()?;
+        self.writes.check(Instant::now())?;
+        self.enter_room(chat_id)?;
+        self.send_request("ACTION", winqt::action(chat_id, 1))?;
+        self.pace(Instant::now(), delay)?;
+        let id = self.state.msg_id_counter.get_or_insert_default().peek();
+        let (_, reply) = self.write_request(build(id))?;
+        self.mark_read(chat_id, reply.log_id)?;
+        Ok(reply)
+    }
+
+    /// Explicitly acknowledge a log in an open room, even with auto_read disabled.
+    pub fn mark_read(&mut self, chat_id: i64, watermark: i64) -> Result<()> {
+        self.send_request("NOTIREAD", winqt::notiread(chat_id, watermark))?;
+        self.state.read_through(chat_id, watermark);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_apply_across_a_rolling_minute() {
+        let mut window = WriteWindow::default();
+        let start = Instant::now();
+        for i in 0..10 {
+            let now = start + Duration::from_millis(i * 1500);
+            window.check(now).unwrap();
+            window.attempts.push_back(now);
+            assert_eq!(window.check(now + Duration::from_millis(1499)), Err(Error::RateLimited));
+        }
+        assert_eq!(window.check(start + Duration::from_millis(59999)), Err(Error::RateLimited));
+        window.check(start + Duration::from_secs(60)).unwrap();
+        assert_eq!(window.attempts.len(), 9);
+    }
+
+    #[test]
+    fn typing_uses_characters_with_floor_and_ceiling() {
+        let delays = Delays::default();
+        assert_eq!(delays.typing_time("a"), Duration::from_secs(1));
+        assert_eq!(delays.typing_time(&"한".repeat(10)), Duration::from_millis(1200));
+        assert_eq!(delays.typing_time(&"a".repeat(51)), Duration::from_secs(6));
+        assert_eq!(Delays::ZERO.typing_time("a"), Duration::ZERO);
+    }
+}

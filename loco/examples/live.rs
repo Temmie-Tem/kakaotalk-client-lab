@@ -1,0 +1,290 @@
+//! Opt-in client for an authorized account. Never log session data.
+
+#[path = "live/state.rs"]
+mod state;
+
+use std::env;
+use std::error::Error;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use loco::bson::Value;
+use loco::profile::WIN_QT;
+use loco::session::{Session, SessionConfig};
+use loco::winqt::{display_text, display_url, validate_text, CallKind, EmoticonKind, EmoticonSpec, Push};
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+enum Mode {
+    Renew,
+    Listen(Duration, Option<i64>),
+    Send(i64, String),
+    Reply(i64, i64, String),
+    Forward(i64, i64, i64),
+    Edit(i64, i64, String),
+    Delete(i64, i64),
+    Emoticon(i64, String, Option<String>),
+}
+
+fn chat_id(value: &str) -> Result<i64> {
+    value.parse().ok().filter(|&n| n > 0).ok_or_else(|| "invalid chat_id".into())
+}
+
+fn mode() -> Result<Mode> {
+    let args: Vec<_> = env::args().skip(1).collect();
+    let seconds = |s: &str| s.parse().map(Duration::from_secs).map_err(|_| "invalid seconds");
+    let log_id = |s: &str| s.parse().ok().filter(|&n| n > 0).ok_or("invalid log_id");
+    match args.as_slice() {
+        [flag] if flag == "--renew" => Ok(Mode::Renew),
+        [] => Ok(Mode::Listen(Duration::from_secs(180), None)),
+        [flag, secs] if flag == "--listen" => Ok(Mode::Listen(seconds(secs)?, None)),
+        [a, x, b, y] if a == "--listen" && b == "--open" => {
+            Ok(Mode::Listen(seconds(x)?, Some(chat_id(y)?)))
+        }
+        [a, x, b, y] if a == "--open" && b == "--listen" => {
+            Ok(Mode::Listen(seconds(y)?, Some(chat_id(x)?)))
+        }
+        [flag, chat, text] if flag == "--send" => {
+            validate_text(text)?;
+            Ok(Mode::Send(chat_id(chat)?, text.clone()))
+        }
+        [flag, chat, log, text] if flag == "--reply" => {
+            validate_text(text)?;
+            Ok(Mode::Reply(chat_id(chat)?, log_id(log)?, text.clone()))
+        }
+        [flag, chat, log, text] if flag == "--edit" => {
+            validate_text(text)?;
+            Ok(Mode::Edit(chat_id(chat)?, log_id(log)?, text.clone()))
+        }
+        [flag, chat, log] if flag == "--delete" => {
+            Ok(Mode::Delete(chat_id(chat)?, log_id(log)?))
+        }
+        [flag, from, log, to] if flag == "--forward" => {
+            Ok(Mode::Forward(chat_id(from)?, log_id(log)?, chat_id(to)?))
+        }
+        [flag, chat, path, text @ ..]
+            if flag == "--emoticon" && !path.trim().is_empty() && text.len() <= 1 =>
+        {
+            Ok(Mode::Emoticon(chat_id(chat)?, path.clone(), text.first().cloned()))
+        }
+        _ => Err(concat!(
+            "usage: live [--renew | --listen <secs> [--open <chat_id>] | --send <chat_id> <text> | ",
+            "--reply <chat_id> <log_id> <text> | --forward <from_chat_id> <log_id> <to_chat_id> | ",
+            "--edit <chat_id> <log_id> <text> | --delete <chat_id> <log_id> | ",
+            "--emoticon <chat_id> <path> [text]]\n",
+            "Share text (1) or photos (2). Edit or delete only your own cached messages. ",
+            "Send only owned 360x360 type-20 emoticons. Large emoticons are receive-only."
+        ).into()),
+    }
+}
+
+fn run(session: &mut Session, mode: Mode, path: &Path, user: i64) -> Result<()> {
+    let (listen, open) = match mode {
+        Mode::Renew => unreachable!("renewal is HTTP only"),
+        Mode::Send(id, text) => {
+            let reply = session.send_text(id, &text)?;
+            println!("{reply:?}");
+            return Ok(());
+        }
+        Mode::Reply(id, log, text) => {
+            let source = session.reply_source(id, log).cloned().ok_or_else(|| {
+                format!("no quotable log {log} in the recent cache for chat {id}")
+            })?;
+            let reply = session.send_reply(id, &source, &text, None)?;
+            println!("{reply:?}");
+            return Ok(());
+        }
+        Mode::Edit(chat, log, text) => {
+            let reply = session.edit(chat, log, &text)?;
+            println!("MODIFYMSG chat_id={chat} log_id={log} revision={}", reply.modified_chat_log.revision);
+            return Ok(());
+        }
+        Mode::Delete(chat, log) => {
+            session.delete(chat, log)?;
+            println!("DELETEMSG chat_id={chat} log_id={log}");
+            return Ok(());
+        }
+        Mode::Forward(from, log, to) => {
+            let source = session.forward_source(from, log).cloned().ok_or_else(|| {
+                format!("no log {log} in the recent cache for chat {from}")
+            })?;
+            let log_id = session.forward(to, &source)?;
+            let method = if source.kind == 1 { "WRITE" } else { "FORWARD" };
+            println!("{method} chat_id={to} log_id={log_id}");
+            return Ok(());
+        }
+        Mode::Emoticon(id, path, text) => {
+            let spec = EmoticonSpec::new(path);
+            let reply = session.send_emoticon(id, &spec, text.as_deref())?;
+            println!("{reply:?}");
+            return Ok(());
+        }
+        Mode::Listen(duration, open) => (duration, open),
+    };
+    if let Some(id) = open {
+        session.open_room(id)?;
+        state::save(path, user, session.sync_state())?;
+    }
+    let end = Instant::now().checked_add(listen).ok_or("invalid seconds")?;
+    while let Some(left) = end.checked_duration_since(Instant::now()) {
+        match session.next_event(left)? {
+            None => break,
+            Some(Push::Msg(msg)) => {
+                if msg.push_alert == Some(false) {
+                    print!("(no alert) ");
+                }
+                if msg.chat_log.is_bot_message() {
+                    print!("[bot msg] ");
+                }
+                let shared = if msg.chat_log.is_forwarded() { "[shared] " } else { "" };
+                if msg.chat_log.kind == 51 {
+                    // Even malformed or unknown events must never print the raw JSON.
+                    let notice = match msg.chat_log.call_event().map(|event| event.kind) {
+                        Some(CallKind::Invite) => "invite",
+                        Some(CallKind::Canceled) => "canceled",
+                        _ => "notice",
+                    };
+                    println!("{shared}MSG chat_id={} voice call {notice}", msg.chat_id);
+                } else if let Some(attachment) = msg.chat_log.parsed_attachment() {
+                    println!("{shared}MSG chat_id={} author_id={} type={} {}",
+                        msg.chat_id, msg.chat_log.author_id, msg.chat_log.kind,
+                        attachment.summary().escape_debug());
+                } else if let Some(reply) = msg.chat_log.reply() {
+                    println!(
+                        "{shared}MSG chat_id={} reply to {}: {}",
+                        msg.chat_id, reply.src_log_id, display_text(&msg.chat_log.message).escape_debug()
+                    );
+                } else if let Some(icon) = msg.chat_log.emoticon() {
+                    let size = if icon.kind == Some(EmoticonKind::Large) {
+                        let dimension = |n: Option<u32>| n.map_or_else(|| "?".into(), |v| v.to_string());
+                        format!(" size={}x{}", dimension(icon.width), dimension(icon.height))
+                    } else {
+                        String::new()
+                    };
+                    println!(
+                        "{shared}EMOTICON chat_id={} path={}{size} text={}",
+                        msg.chat_id,
+                        display_text(&icon.path).escape_debug(),
+                        display_text(&msg.chat_log.message).escape_debug()
+                    );
+                } else {
+                    println!(
+                        "{shared}MSG chat_id={} author_id={} type={} message={:?}",
+                        msg.chat_id, msg.chat_log.author_id, msg.chat_log.kind, display_text(&msg.chat_log.message)
+                    );
+                }
+                state::save(path, user, session.sync_state())?;
+            }
+            Some(Push::Reactions { chat_id, log_id, revision, reactions, mine }) => {
+                let labels = reactions.iter().map(|rx| {
+                    let label = display_text(rx.alt.as_deref().unwrap_or(&rx.item));
+                    format!("{} ×{}", label.escape_debug(), rx.count)
+                }).collect::<Vec<_>>();
+                let own = mine.map_or(String::new(), |items| format!(" mine={}", items.len()));
+                println!("[reaction] chat_id={chat_id} log_id={log_id} r{revision} [{}]{own}", labels.join(", "));
+                state::save(path, user, session.sync_state())?;
+            }
+            Some(Push::Bots { chat_id, bots, revision, .. }) => {
+                println!("[bots] chat_id={chat_id} r{revision} count={}", bots.len());
+                state::save(path, user, session.sync_state())?;
+            }
+            Some(Push::BotChanged { chat_id, added, bot, by, .. }) => {
+                let tag = if added { "[bot+]" } else { "[bot-]" };
+                println!("{tag} chat_id={chat_id} {} ({}) by {} ({})",
+                    display_text(&bot.nick).escape_debug(), bot.user_id,
+                    display_text(&by.nick).escape_debug(), by.user_id);
+                state::save(path, user, session.sync_state())?;
+            }
+            Some(Push::Notice { chat_id, log_id, web_link }) => {
+                println!("[notice] chat_id={chat_id} log_id={log_id} {}", display_url(&web_link).escape_debug());
+                state::save(path, user, session.sync_state())?;
+            }
+            Some(Push::Feed { chat_id, log_id, feed_type }) => {
+                println!("[feed] chat_id={chat_id} log_id={log_id} type={feed_type}");
+                state::save(path, user, session.sync_state())?;
+            }
+            Some(Push::ChatMeta { chat_id, metas }) => {
+                for meta in metas {
+                    println!("[meta] chat_id={chat_id} {}", meta.summary().escape_debug());
+                }
+            }
+            Some(Push::SyncModMsg(edit)) => {
+                let log = edit.modified_chat_log;
+                if edit.feed.feed_type == 25 && log.kind != 51 {
+                    println!("[edited r{}] {}", log.revision, display_text(&log.message).escape_debug());
+                }
+                state::save(path, user, session.sync_state())?;
+            }
+            Some(Push::SyncDlMsg(delete)) => {
+                if delete.feed.feed_type == 14 {
+                    println!("[deleted {}]", delete.feed.log_id);
+                }
+                state::save(path, user, session.sync_state())?;
+            }
+            Some(Push::SelfDecUnread(read)) => {
+                println!("push DECUNREAD (own device) chat_id={}", read.chat_id);
+                state::save(path, user, session.sync_state())?;
+            }
+            Some(Push::DecUnread(_)) => println!("push DECUNREAD"),
+            Some(Push::SyncAction(_)) => println!("push SYNCACTION"),
+            // Session stops on KICKOUT or CHANGESVR, even during a request.
+            Some(Push::Other { method, .. }) => println!("push {method}"),
+        }
+    }
+    if let Some(id) = open {
+        session.close_room(id);
+    }
+    println!("listen window over");
+    Ok(())
+}
+
+fn live() -> Result<()> {
+    let mode = mode()?;
+    let path = PathBuf::from(env::var_os("KAKAOLAB_SESSION").ok_or("KAKAOLAB_SESSION is unset")?);
+    let mut cfg = SessionConfig::from_file(WIN_QT, &path)?;
+    if matches!(mode, Mode::Renew) {
+        let rotated = cfg.renew_token()?;
+        println!("renewed=true refresh_rotated={rotated}");
+        return Ok(());
+    }
+    let user = cfg.user_id;
+    let state_path = state::path_for(&path);
+    cfg.sync_state = state::load(&state_path, user)?;
+    // Reject invalid cached targets before CHECKIN. Session checks again after login.
+    let recent = &cfg.sync_state.recent_logs;
+    match mode {
+        Mode::Forward(chat, log, _) => {
+            recent.get(chat, log).ok_or(loco::Error::MissingLog { chat, log })?.validate_forward()?;
+        }
+        Mode::Edit(chat, log, ref text) => {
+            recent.editable(user, chat, log, text)?;
+        }
+        Mode::Delete(chat, log) => {
+            recent.own_message(user, chat, log)?;
+        }
+        _ => (),
+    }
+    let (mut session, login) = Session::login(cfg)?;
+    let Some(Value::Array(chats)) = login.get("chatDatas") else {
+        return Err("missing LOGINLIST chatDatas".into());
+    };
+    println!("chat count: {}", chats.len());
+    println!("SETST ok");
+    state::save(&state_path, user, session.sync_state())?;
+    let result = run(&mut session, mode, &state_path, user);
+    // Keep a confirmed WRITE cursor even if the subsequent receipt failed.
+    let saved = state::save(&state_path, user, session.sync_state());
+    result?;
+    saved?;
+    Ok(())
+}
+
+fn main() -> std::process::ExitCode {
+    match live() {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}

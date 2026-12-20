@@ -1,0 +1,260 @@
+//! One HTTP/1.1 exchange per verified TLS connection. No redirects or retries.
+//! Request and response deliberately have no Debug implementation.
+
+use crate::transport::verified_tls;
+use crate::{Error, Result};
+use rustls::RootCertStore;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpStream, ToSocketAddrs};
+use std::time::Duration;
+
+const MAX_BODY: usize = 1024 * 1024;
+const MAX_METADATA: usize = 64 * 1024;
+const TIMEOUT: Duration = Duration::from_secs(30);
+const INVALID: Error = Error::Malformed("HTTP");
+
+pub struct Request<'a> {
+    pub method: &'a str,
+    pub host: &'a str,
+    pub path: &'a str,
+    /// Include Connection: close here when desired on the wire. Host and
+    /// Content-Length may be positioned explicitly, otherwise they bookend the list.
+    pub headers: Vec<(&'a str, String)>,
+    pub body: Vec<u8>,
+}
+
+pub struct Response {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+
+fn valid_field(name: &str, value: &str) -> bool {
+    !name.is_empty()
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b))
+        && value.bytes().all(|b| b == b'\t' || !b.is_ascii_control())
+}
+
+impl<'a> Request<'a> {
+    /// Default to explicit connection close. A caller matching an exact
+    /// header list can replace the headers without implicit additions.
+    pub fn new(method: &'a str, host: &'a str, path: &'a str, body: Vec<u8>) -> Self {
+        Self {
+            method,
+            host,
+            path,
+            body,
+            headers: vec![("Connection", "close".into())],
+        }
+    }
+
+    pub fn serialize(&self) -> Result<Vec<u8>> {
+        if !matches!(self.method, "GET" | "POST")
+            || !self.path.starts_with('/')
+            || !self.path.bytes().all(|b| b.is_ascii_graphic())
+            || self.host.is_empty()
+            || !self.host.bytes().all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
+        {
+            return Err(INVALID);
+        }
+        if self.body.len() > MAX_BODY {
+            return Err(Error::BodyTooLarge);
+        }
+        let mut out = format!("{} {} HTTP/1.1\r\n", self.method, self.path).into_bytes();
+        let length = self.body.len().to_string();
+        let mut has_length = false;
+        let mut has_host = false;
+        if !self.headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("Host")) {
+            write!(out, "Host: {}\r\n", self.host)?;
+        }
+        for (name, value) in &self.headers {
+            if !valid_field(name, value) || name.eq_ignore_ascii_case("Transfer-Encoding") {
+                return Err(INVALID);
+            }
+            if name.eq_ignore_ascii_case("Host") {
+                if has_host || value != self.host { return Err(INVALID); }
+                has_host = true;
+            }
+            if name.eq_ignore_ascii_case("Content-Length") {
+                if has_length || value != &length { return Err(INVALID); }
+                has_length = true;
+            }
+            if name.eq_ignore_ascii_case("Connection") && !value.eq_ignore_ascii_case("close") {
+                return Err(INVALID);
+            }
+            write!(out, "{name}: {value}\r\n")?;
+        }
+        if !has_length && (self.method == "POST" || !self.body.is_empty()) {
+            write!(out, "Content-Length: {length}\r\n")?;
+        }
+        out.extend_from_slice(b"\r\n");
+        if out.len() > MAX_METADATA { return Err(Error::BufferTooLarge); }
+        out.extend_from_slice(&self.body);
+        Ok(out)
+    }
+
+    pub fn send(&self) -> Result<Response> {
+        let bytes = self.serialize()?;
+        let addr = (self.host, 443).to_socket_addrs()?.next().ok_or(INVALID)?;
+        let socket = TcpStream::connect_timeout(&addr, TIMEOUT)?;
+        socket.set_read_timeout(Some(TIMEOUT))?;
+        socket.set_write_timeout(Some(TIMEOUT))?;
+        self.exchange(socket, None, &bytes)
+    }
+
+    /// An already connected, timeout-configured stream, e.g. a local TLS fixture.
+    pub fn send_over(&self, stream: impl Read + Write, roots: RootCertStore) -> Result<Response> {
+        self.exchange(stream, Some(roots), &self.serialize()?)
+    }
+
+    fn exchange(
+        &self,
+        stream: impl Read + Write,
+        roots: Option<RootCertStore>,
+        bytes: &[u8],
+    ) -> Result<Response> {
+        let mut tls = verified_tls(stream, self.host.into(), roots)?;
+        tls.write_all(bytes)?;
+        tls.flush()?;
+        let result = parse(&mut tls);
+        tls.conn.send_close_notify();
+        let _ = tls.flush();
+        result
+    }
+}
+
+// The same budget covers status, headers, chunk framing and trailers.
+fn line(reader: &mut impl BufRead, remaining: &mut usize) -> Result<String> {
+    let mut buf = Vec::new();
+    let n = reader.take(*remaining as u64).read_until(b'\n', &mut buf)?;
+    *remaining -= n;
+    if !buf.ends_with(b"\r\n") {
+        return Err(if *remaining == 0 { Error::BufferTooLarge } else { INVALID });
+    }
+    buf.truncate(n - 2);
+    String::from_utf8(buf).map_err(|_| INVALID)
+}
+
+fn fields(reader: &mut impl BufRead, budget: &mut usize) -> Result<Vec<(String, String)>> {
+    let mut headers = Vec::new();
+    loop {
+        let row = line(reader, budget)?;
+        if row.is_empty() { return Ok(headers); }
+        let (key, value) = row.split_once(':').ok_or(INVALID)?;
+        if !valid_field(key, value) { return Err(INVALID); }
+        headers.push((key.into(), value.trim().into()));
+    }
+}
+
+fn append(reader: &mut impl Read, body: &mut Vec<u8>, size: usize) -> Result<()> {
+    if size > MAX_BODY - body.len() { return Err(Error::BodyTooLarge); }
+    let offset = body.len();
+    body.resize(offset + size, 0);
+    reader.read_exact(&mut body[offset..])?;
+    Ok(())
+}
+
+fn parse(stream: impl Read) -> Result<Response> {
+    let mut reader = BufReader::new(stream);
+    let mut budget = MAX_METADATA;
+    let (status, headers) = loop {
+        let row = line(&mut reader, &mut budget)?;
+        if row.bytes().any(|b| b.is_ascii_control() && b != b'\t') {
+            return Err(INVALID);
+        }
+        let mut parts = row.splitn(3, ' ');
+        if !matches!(parts.next(), Some("HTTP/1.1" | "HTTP/1.0")) { return Err(INVALID); }
+        let code = parts.next().filter(|s| s.len() == 3).ok_or(INVALID)?;
+        let status: u16 = code.parse().map_err(|_| INVALID)?;
+        if !(100..600).contains(&status) || status == 101 { return Err(INVALID); }
+        let headers = fields(&mut reader, &mut budget)?;
+        if status >= 200 { break (status, headers); }
+    };
+    let mut length = None;
+    let mut chunked = false;
+    for (key, value) in &headers {
+        if key.eq_ignore_ascii_case("Content-Length") {
+            if length.is_some() || !value.bytes().all(|b| b.is_ascii_digit()) { return Err(INVALID); }
+            length = Some(value.parse::<usize>().map_err(|_| INVALID)?);
+        } else if key.eq_ignore_ascii_case("Transfer-Encoding") {
+            if chunked || !value.eq_ignore_ascii_case("chunked") { return Err(INVALID); }
+            chunked = true;
+        }
+    }
+    if chunked && length.is_some() { return Err(INVALID); }
+    let mut body = Vec::new();
+    if !matches!(status, 204 | 304) {
+        if let Some(size) = length {
+            append(&mut reader, &mut body, size)?;
+        } else if chunked {
+            loop {
+                let row = line(&mut reader, &mut budget)?;
+                let hex = row.split(';').next().ok_or(INVALID)?;
+                if !hex.bytes().all(|b| b.is_ascii_hexdigit()) { return Err(INVALID); }
+                let size = usize::from_str_radix(hex, 16).map_err(|_| INVALID)?;
+                if size == 0 {
+                    fields(&mut reader, &mut budget)?;
+                    break;
+                }
+                append(&mut reader, &mut body, size)?;
+                if !line(&mut reader, &mut budget)?.is_empty() { return Err(INVALID); }
+            }
+        } else {
+            reader.take(MAX_BODY as u64 + 1).read_to_end(&mut body)?;
+            if body.len() > MAX_BODY { return Err(Error::BodyTooLarge); }
+        }
+    }
+    Ok(Response { status, headers, body })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ordered_headers_and_framing() {
+        let mut r = Request::new("GET", "local.test", "/?q=x", vec![0, 1]);
+        r.headers = vec![
+            ("x-One", "a".into()),
+            ("hOsT", "local.test".into()),
+            ("content-length", "2".into()),
+            ("Connection", "close".into()),
+        ];
+        assert_eq!(r.serialize().unwrap(), b"GET /?q=x HTTP/1.1\r\nx-One: a\r\nhOsT: local.test\r\ncontent-length: 2\r\nConnection: close\r\n\r\n\0\x01");
+        r.headers.clear();
+        assert_eq!(r.serialize().unwrap(), b"GET /?q=x HTTP/1.1\r\nHost: local.test\r\nContent-Length: 2\r\n\r\n\0\x01");
+        for pair in [("X", "a\r\nb"), ("Content-Length", "1"), ("Host", "other"), ("Transfer-Encoding", "chunked")] {
+            r.headers = vec![(pair.0, pair.1.into())];
+            assert!(r.serialize().is_err());
+        }
+    }
+
+    #[test]
+    fn response_framing() {
+        let r = parse(&b"HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 401 Nope\r\nX: a\r\ncontent-length: 2\r\n\r\n\xff!"[..]).unwrap();
+        assert_eq!(r.status, 401);
+        assert_eq!(r.headers[0], ("X".into(), "a".into()));
+        assert_eq!(r.body, [255, 33]);
+        let r = parse(&b"HTTP/1.1 200 OK\r\ntransfer-encoding: Chunked\r\n\r\n1;x=y\r\na\r\n2\r\nbc\r\n0\r\nX: end\r\n\r\n"[..]).unwrap();
+        assert_eq!(r.body, b"abc");
+        assert_eq!(parse(&b"HTTP/1.0 200 OK\r\n\r\nxyz"[..]).unwrap().body, b"xyz");
+    }
+
+    #[test]
+    fn malformed_truncated_and_oversized() {
+        for rest in [
+            "Content-Length: 3\r\n\r\nx",
+            "Content-Length: 1048577\r\n\r\n",
+            "Content-Length: 0\r\nContent-Length: 0\r\n\r\n",
+            "Transfer-Encoding: chunked\r\nContent-Length: 0\r\n\r\n",
+            "Transfer-Encoding: chunked\r\n\r\n1\r\naX\r\n0\r\n\r\n",
+            "Transfer-Encoding: chunked\r\n\r\n100001\r\n",
+            "Transfer-Encoding: chunked\r\n\r\n0\r\n",
+            "Bad header\r\n\r\n",
+        ] {
+            assert!(parse(format!("HTTP/1.1 200 OK\r\n{rest}").as_bytes()).is_err());
+        }
+        assert!(parse(&b"HTTP/1.1 bad\r\n\r\n"[..]).is_err());
+        assert!(matches!(parse(&vec![b'x'; MAX_METADATA][..]), Err(Error::BufferTooLarge)));
+    }
+}
