@@ -18,3 +18,7 @@ serde_json = "1"
 
 [dev-dependencies]
 rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"] }
+
+[[example]]
+name = "live"
+test = true

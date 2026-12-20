@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use loco::bson::Value;
 use loco::profile::WIN_QT;
 use loco::session::{Session, SessionConfig, SyncState};
-use loco::transport::TransportConfig;
+use loco::transport::{TimedStream, TransportConfig};
 use loco::winqt::{display_text, display_url, validate_text, CallKind, EmoticonSpec, Push};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -19,6 +19,11 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 enum Mode {
     Renew,
     Listen(Duration, Option<i64>),
+    Action(Option<Duration>, Action),
+}
+
+#[cfg_attr(test, derive(Debug, PartialEq))]
+enum Action {
     Send(i64, String),
     Photos(i64, Vec<PathBuf>),
     File(i64, PathBuf),
@@ -44,63 +49,76 @@ fn parse_mode(args: &[String], configured_chat: impl FnOnce() -> Result<i64>) ->
     let media_path = |s: &str| !s.trim().is_empty() && !s.starts_with("--");
     let seconds = |s: &str| s.parse().map(Duration::from_secs).map_err(|_| "invalid seconds");
     let log_id = |s: &str| s.parse().ok().filter(|&n| n > 0).ok_or("invalid log_id");
-    match args {
+    let (wait, args) = match args {
+        [flag] if flag == "--renew" => return Ok(Mode::Renew),
+        [] => return Ok(Mode::Listen(Duration::from_secs(180), None)),
+        [flag, secs] if flag == "--listen" => return Ok(Mode::Listen(seconds(secs)?, None)),
+        [a, x, b, y] if a == "--listen" && b == "--open" => {
+            return Ok(Mode::Listen(seconds(x)?, Some(chat_id(y)?)));
+        }
+        [a, x, b, y] if a == "--open" && b == "--listen" => {
+            return Ok(Mode::Listen(seconds(y)?, Some(chat_id(x)?)));
+        }
+        [flag, secs, rest @ ..] if flag == "--wait" => {
+            let secs = secs.parse::<u64>().ok().filter(|n| (1..=1800).contains(n)).ok_or(USAGE)?;
+            (Some(Duration::from_secs(secs)), rest)
+        }
+        _ => (None, args),
+    };
+    let action = match args {
         [flag, path] if flag == "--send-file" && media_path(path) => {
-            Ok(Mode::File(configured_chat()?, path.into()))
+            Action::File(configured_chat()?, path.into())
         }
         [flag, ..] if flag == "--send-photo" && args.chunks(2).all(|pair| {
             matches!(pair, [key, path] if key == "--send-photo" && media_path(path))
         }) => {
-            Ok(Mode::Photos(configured_chat()?, args.as_chunks::<2>().0.iter().map(|p| PathBuf::from(&p[1])).collect()))
-        }
-        [flag] if flag == "--renew" => Ok(Mode::Renew),
-        [] => Ok(Mode::Listen(Duration::from_secs(180), None)),
-        [flag, secs] if flag == "--listen" => Ok(Mode::Listen(seconds(secs)?, None)),
-        [a, x, b, y] if a == "--listen" && b == "--open" => {
-            Ok(Mode::Listen(seconds(x)?, Some(chat_id(y)?)))
-        }
-        [a, x, b, y] if a == "--open" && b == "--listen" => {
-            Ok(Mode::Listen(seconds(y)?, Some(chat_id(x)?)))
+            Action::Photos(configured_chat()?, args.as_chunks::<2>().0.iter().map(|p| PathBuf::from(&p[1])).collect())
         }
         [flag, chat, text] if flag == "--send" => {
             validate_text(text)?;
-            Ok(Mode::Send(chat_id(chat)?, text.clone()))
+            Action::Send(chat_id(chat)?, text.clone())
         }
         [flag, chat, log, text] if flag == "--reply" => {
             validate_text(text)?;
-            Ok(Mode::Reply(chat_id(chat)?, log_id(log)?, text.clone()))
+            Action::Reply(chat_id(chat)?, log_id(log)?, text.clone())
         }
         [flag, chat, log, text] if flag == "--edit" => {
             validate_text(text)?;
-            Ok(Mode::Edit(chat_id(chat)?, log_id(log)?, text.clone()))
+            Action::Edit(chat_id(chat)?, log_id(log)?, text.clone())
         }
         [flag, chat, log] if flag == "--delete" => {
-            Ok(Mode::Delete(chat_id(chat)?, log_id(log)?))
+            Action::Delete(chat_id(chat)?, log_id(log)?)
         }
         [flag, from, log, to] if flag == "--forward" => {
-            Ok(Mode::Forward(chat_id(from)?, log_id(log)?, chat_id(to)?))
+            Action::Forward(chat_id(from)?, log_id(log)?, chat_id(to)?)
         }
         [flag, chat, path, text @ ..]
             if flag == "--emoticon" && !path.trim().is_empty() && text.len() <= 1 =>
         {
-            Ok(Mode::Emoticon(chat_id(chat)?, path.clone(), text.first().cloned()))
+            Action::Emoticon(chat_id(chat)?, path.clone(), text.first().cloned())
         }
-        _ => Err(concat!(
-            "usage: live [--renew | --listen <secs> [--open <chat_id>] | --send <chat_id> <text> | ",
-            "--reply <chat_id> <log_id> <text> | --forward <from_chat_id> <log_id> <to_chat_id> | ",
-            "--edit <chat_id> <log_id> <text> | --delete <chat_id> <log_id> | ",
-            "--send-photo <path> [--send-photo <path> ...] | --send-file <path> | ",
-            "--emoticon <chat_id> <path> [text]]\n",
-            "Media sends require KAKAOLAB_CHAT_ID. Share text (1) or photos (2). Edit or delete only your own cached messages. ",
-            "Send only owned 360x360 type-20 emoticons. Large emoticons are receive-only.\n",
-            "Optional KAKAOLAB_TRACE=<path> appends private JSONL (messages, IDs and URLs). Never commit it.\n",
-            "Local debugging only (the proxy may see credentials and messages):\n",
-            "  KAKAOLAB_PROXY=host:port  HTTP CONNECT via 127.0.0.1, [::1] or localhost\n",
-            "  KAKAOLAB_PROXY_LOCO=1     also tunnel LOCO via that proxy (default off)\n",
-            "  KAKAOLAB_CA=<path>        add trusted PEM roots to WebPKI for all TLS"
-        ).into()),
-    }
+        _ => return Err(USAGE.into()),
+    };
+    Ok(Mode::Action(wait, action))
 }
+
+const USAGE: &str = concat!(
+    "usage: live [--renew | --listen <secs> [--open <chat_id>]]\n",
+    "       live [--wait <secs>] <action>\n",
+    "--wait listens for 1..=1800 seconds after login before one action.\n",
+    "Actions: --send <chat_id> <text> | ",
+    "--reply <chat_id> <log_id> <text> | --forward <from_chat_id> <log_id> <to_chat_id> | ",
+    "--edit <chat_id> <log_id> <text> | --delete <chat_id> <log_id> | ",
+    "--send-photo <path> [--send-photo <path> ...] | --send-file <path> | ",
+    "--emoticon <chat_id> <path> [text]\n",
+    "Media sends require KAKAOLAB_CHAT_ID. Share text (1) or photos (2). Edit or delete only your own cached messages. ",
+    "Send only owned 360x360 type-20 emoticons. Large emoticons are receive-only.\n",
+    "Optional KAKAOLAB_TRACE=<path> appends private JSONL (messages, IDs and URLs). Never commit it.\n",
+    "Local debugging only (the proxy may see credentials and messages):\n",
+    "  KAKAOLAB_PROXY=host:port  HTTP CONNECT via 127.0.0.1, [::1] or localhost\n",
+    "  KAKAOLAB_PROXY_LOCO=1     also tunnel LOCO via that proxy (default off)\n",
+    "  KAKAOLAB_CA=<path>        add trusted PEM roots to WebPKI for all TLS"
+);
 
 fn show_members(state: &SyncState, tag: &str, feed: loco::winqt::MemberFeed) {
     let chat = feed.chat_log.chat_id;
@@ -112,64 +130,68 @@ fn show_members(state: &SyncState, tag: &str, feed: loco::winqt::MemberFeed) {
     }
 }
 
-fn run(session: &mut Session, mode: Mode, path: &Path, user: i64) -> Result<()> {
-    let (listen, open) = match mode {
+fn run<S: TimedStream>(session: &mut Session<S>, mode: Mode, path: &Path, user: i64) -> Result<()> {
+    let (wait, action) = match mode {
         Mode::Renew => unreachable!("renewal is HTTP only"),
-        Mode::Photos(chat, paths) => {
+        Mode::Listen(duration, open) => return listen(session, duration, open, path, user),
+        Mode::Action(wait, action) => (wait, action),
+    };
+    if let Some(duration) = wait {
+        listen(session, duration, None, path, user)?;
+    }
+    match action {
+        Action::Photos(chat, paths) => {
             let reply = session.send_photos(chat, &paths)?;
             println!("WRITEMEDIA logId={}", reply.log_id);
-            return Ok(());
         }
-        Mode::File(chat, path) => {
+        Action::File(chat, path) => {
             let reply = session.send_file(chat, path)?;
             println!("WRITEMEDIA logId={}", reply.log_id);
-            return Ok(());
         }
-        Mode::Send(id, text) => {
+        Action::Send(id, text) => {
             let reply = session.send_text(id, &text)?;
             println!("{reply:?}");
-            return Ok(());
         }
-        Mode::Reply(id, log, text) => {
+        Action::Reply(id, log, text) => {
             let source = session.reply_source(id, log).cloned().ok_or_else(|| {
                 format!("no quotable log {log} in the recent cache for chat {id}")
             })?;
             let reply = session.send_reply(id, &source, &text, None)?;
             println!("{reply:?}");
-            return Ok(());
         }
-        Mode::Edit(chat, log, text) => {
+        Action::Edit(chat, log, text) => {
             let reply = session.edit(chat, log, &text)?;
             println!("MODIFYMSG chat_id={chat} log_id={log} revision={}", reply.modified_chat_log.revision);
-            return Ok(());
         }
-        Mode::Delete(chat, log) => {
+        Action::Delete(chat, log) => {
             session.delete(chat, log)?;
             println!("DELETEMSG chat_id={chat} log_id={log}");
-            return Ok(());
         }
-        Mode::Forward(from, log, to) => {
+        Action::Forward(from, log, to) => {
             let source = session.forward_source(from, log).cloned().ok_or_else(|| {
                 format!("no log {log} in the recent cache for chat {from}")
             })?;
             let log_id = session.forward(to, &source)?;
             let method = if source.kind == 1 { "WRITE" } else { "FORWARD" };
             println!("{method} chat_id={to} log_id={log_id}");
-            return Ok(());
         }
-        Mode::Emoticon(id, path, text) => {
+        Action::Emoticon(id, path, text) => {
             let spec = EmoticonSpec::new(path);
             let reply = session.send_emoticon(id, &spec, text.as_deref())?;
             println!("{reply:?}");
-            return Ok(());
         }
-        Mode::Listen(duration, open) => (duration, open),
-    };
+    }
+    Ok(())
+}
+
+fn listen<S: TimedStream>(
+    session: &mut Session<S>, duration: Duration, open: Option<i64>, path: &Path, user: i64,
+) -> Result<()> {
     if let Some(id) = open {
         session.open_room(id)?;
         state::save(path, user, session.sync_state())?;
     }
-    let end = Instant::now().checked_add(listen).ok_or("invalid seconds")?;
+    let end = Instant::now().checked_add(duration).ok_or("invalid seconds")?;
     while let Some(left) = end.checked_duration_since(Instant::now()) {
         match session.next_event(left)? {
             None => break,
@@ -351,13 +373,13 @@ fn live() -> Result<()> {
     // Reject invalid cached targets before CHECKIN. Session checks again after login.
     let recent = &cfg.sync_state.recent_logs;
     match mode {
-        Mode::Forward(chat, log, _) => {
+        Mode::Action(_, Action::Forward(chat, log, _)) => {
             recent.get(chat, log).ok_or(loco::Error::MissingLog { chat, log })?.validate_forward()?;
         }
-        Mode::Edit(chat, log, ref text) => {
+        Mode::Action(_, Action::Edit(chat, log, ref text)) => {
             recent.editable(user, chat, log, text)?;
         }
-        Mode::Delete(chat, log) => {
+        Mode::Action(_, Action::Delete(chat, log)) => {
             recent.own_message(user, chat, log)?;
         }
         _ => (),
@@ -388,15 +410,144 @@ fn main() -> std::process::ExitCode {
 }
 
 #[cfg(test)]
+#[path = "../tests/common/mod.rs"]
+mod common;
+#[cfg(test)]
+#[path = "../tests/common/session.rs"]
+mod harness;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
+    fn parse(args: &[&str]) -> Result<Mode> {
+        parse_mode(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>(), || Ok(77))
+    }
+
+    #[test]
+    fn wait_accepts_each_action_and_preserves_its_arguments() {
+        for args in [
+            &["--send", "7", "hello"][..],
+            &["--reply", "7", "8", "answer"],
+            &["--edit", "7", "8", "new"],
+            &["--delete", "7", "8"],
+            &["--forward", "7", "8", "9"],
+            &["--emoticon", "7", "sticker"],
+            &["--emoticon", "7", "sticker", "caption"],
+            &["--send-photo", "a"],
+            &["--send-photo", "a", "--send-photo", "b"],
+            &["--send-file", "f"],
+        ] {
+            let Mode::Action(None, expected) = parse(args).unwrap() else { panic!("{args:?}") };
+            for secs in [1, 270, 1800] {
+                let value = secs.to_string();
+                let input = [&["--wait", &value][..], args].concat();
+                let Mode::Action(Some(wait), action) = parse(&input).unwrap() else { panic!("{input:?}") };
+                assert_eq!(wait, Duration::from_secs(secs));
+                assert_eq!(action, expected);
+            }
+        }
+    }
+
+    #[test]
+    fn wait_requires_bounded_seconds_and_exactly_one_action() {
+        for secs in ["", "-1", "0", "1801", "1.5", "abc", "18446744073709551616"] {
+            assert!(matches!(parse(&["--wait", secs, "--send", "7", "hi"]), Err(e) if e.to_string() == USAGE));
+        }
+        for args in [
+            &["--wait"][..],
+            &["--wait", "1"],
+            &["--wait", "1", "--renew"],
+            &["--renew", "--wait", "1"],
+            &["--wait", "1", "--listen", "5"],
+            &["--listen", "5", "--wait", "1"],
+            &["--wait", "1", "--listen", "5", "--open", "7"],
+            &["--wait", "1", "--open", "7", "--listen", "5"],
+            &["--wait", "1", "--wait", "2", "--send-file", "f"],
+            &["--send", "7", "hi", "--wait", "1"],
+            &["--wait", "1", "--send-photo", "a", "--send-file", "f"],
+            &["--wait", "1", "--send", "7", "hi", "--delete", "7", "8"],
+        ] {
+            assert!(parse(args).is_err(), "{args:?}");
+        }
+        assert!(matches!(parse(&[]), Ok(Mode::Listen(d, None)) if d.as_secs() == 180));
+        assert!(matches!(parse(&["--renew"]), Ok(Mode::Renew)));
+        assert!(matches!(parse(&["--listen", "1801", "--open", "7"]),
+            Ok(Mode::Listen(d, Some(7))) if d.as_secs() == 1801));
+    }
+
+    #[test]
+    fn wait_processes_a_push_before_replying_once() {
+        use std::io::{Read, Write};
+        use harness::{exchange, frame, request, run_session, status, Scenario};
+        use loco::bson::Document;
+        use loco::session::{Delays, MsgIdCounter};
+        use loco::winqt::{self, ReplySource};
+        use rustls::{ServerConnection, StreamOwned};
+
+        #[derive(Clone)]
+        struct WaitReply;
+
+        impl Scenario for WaitReply {
+            fn serve<S: Read + Write>(self, mut s: StreamOwned<ServerConnection, S>) {
+                request(&mut s, 2, "LOGINLIST");
+                let welcome = status(0).push("chatDatas", Value::Array(vec![]));
+                let start = Instant::now();
+                s.write_all(&frame(2, "LOGINLIST", welcome)).unwrap();
+
+                // Only the listen phase can populate the cache before reply_source runs.
+                let log = Document::new()
+                    .push("authorId", Value::Int64(17))
+                    .push("type", Value::Int32(1))
+                    .push("message", Value::String("hello".into()));
+                let msg = status(0)
+                    .push("chatId", Value::Int64(7))
+                    .push("logId", Value::Int64(80))
+                    .push("chatLog", Value::Document(log));
+                s.write_all(&frame(402, "MSG", msg)).unwrap();
+                s.flush().unwrap();
+
+                exchange(&mut s, 3, "CHATONROOM", winqt::chatonroom(7, 0));
+                assert!(start.elapsed() >= Duration::from_secs(1));
+                exchange(&mut s, 4, "NOTIREAD", winqt::notiread(7, 80));
+                exchange(&mut s, 5, "ACTION", winqt::action(7, 1));
+                let source = ReplySource { log_id: 80, user_id: 17, kind: 1, message: "hello".into() };
+                assert_eq!(request(&mut s, 6, "WRITE"), winqt::write_reply(7, &source, "answer", None, 42));
+                let ack = status(0)
+                    .push("chatId", Value::Int64(7))
+                    .push("logId", Value::Int64(81))
+                    .push("sendAt", Value::Int32(101))
+                    .push("msgId", Value::Int64(42));
+                s.write_all(&frame(6, "WRITE", ack)).unwrap();
+                exchange(&mut s, 7, "NOTIREAD", winqt::notiread(7, 81));
+            }
+
+            fn check<S: TimedStream>(self, session: &mut Session<S>, _: Document) {
+                let mode = parse(&["--wait", "1", "--reply", "7", "80", "answer"]).unwrap();
+                let dir = env::temp_dir().join(format!("loco-wait-{}", std::process::id()));
+                std::fs::create_dir(&dir).unwrap();
+                let path = dir.join("state");
+                let result = run(session, mode, &path, 42);
+                let saved = state::load(&path, 42);
+                std::fs::remove_dir_all(dir).unwrap();
+                result.unwrap();
+                assert_eq!(saved.unwrap().last_log_id.get(&7), Some(&80));
+            }
+        }
+
+        let mut cfg = SessionConfig::new(WIN_QT, 42, "test-device".into(), "test-token".into());
+        cfg.post_login = false;
+        cfg.delays = Delays::ZERO;
+        cfg.sync_state.msg_id_counter = Some(MsgIdCounter::new(42).unwrap());
+        let final_state = run_session(cfg, WaitReply);
+        assert_eq!(final_state.last_log_id.get(&7), Some(&81));
+    }
+
     #[test]
     fn one_media_action_for_configured_chat_only() {
-        let parse = |args: &[&str]| parse_mode(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>(), || Ok(77));
-        assert!(matches!(parse(&["--send-photo","a","--send-photo","b"]), Ok(Mode::Photos(77, paths))
+        assert!(matches!(parse(&["--send-photo","a","--send-photo","b"]), Ok(Mode::Action(None, Action::Photos(77, paths)))
             if paths == [PathBuf::from("a"),PathBuf::from("b")]));
-        assert!(matches!(parse(&["--send-file","f"]), Ok(Mode::File(77,_))));
+        assert!(matches!(parse(&["--send-file","f"]), Ok(Mode::Action(None, Action::File(77,_)))));
         for args in [
             &["--send-file","f","--send-photo","a"][..], &["--send-photo","a","--send-file","f"],
             &["--send-file","99","path"], &["--send-photo"], &["--send-photo","--renew"],

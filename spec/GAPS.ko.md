@@ -67,6 +67,7 @@ M은 서버가 알려 준 최신 위치와 앱이 저장을 마친 위치를 따
 - **[관찰]** 단건 사진은 SHIP 2 → prepare·업로드 → WRITEMEDIA 2의 `photo` 문서까지 메모로 확인했다. 전체 LOCO 프레임은 없다. 사진 3건과 파일 1건의 HTTP 응답에서 `hfac=uploadKey` 연결을 확인했다(`loco/vectors/winqt_upload.json` notes.single_photo, notes.writemedia_link).
 - **미확인** `size > chunkSize`의 분할 전송, `offset > 0`, `finalize=false`, `needReady=true` 후속 절차는 표본이 없다. 구현은 분할·ready가 필요하면 업로드 전에 중단한다. 공식 HTTP/2 SETTINGS 값·순서와 의사 헤더 순서도 프록시에서 보이지 않는다(`winqt_upload.json` notes.unknown).
 - **검증 대기** [관찰] 2026-12-21 Rust 사진 발신에서 prepare 200 직후 talk-pilsner 연결을 닫자 Kage가 404 `Not found upload ready key.`를 반환했다. 공식 win_qt처럼 Rust 세션도 talk-pilsner HTTP/2 연결 하나를 업로드 이후까지 유지하도록 변경했다. [추정] 연결 종료가 키 등록을 취소했는지, 연결 유지로 404가 해소되는지는 실서버에서 확인해야 한다.
+  - **[추정]** 세션 경과 시간(session age)이 404에 영향을 줄 수 있다. 관찰한 공식 클라이언트의 업로드는 LOGINLIST 후 최소 270초, Rust는 약 3초 뒤였다. `--wait 270`으로 실서버 검증 대기 중이다.
 - **검증 대기** 사진·파일 발신은 로컬 TLS와 벡터로 검증했다. 실서버 업로드 성공, 단건 사진의 전체 프레임·읽음 순서, talkboard 공지 API는 미검증이다. 공지 등록은 구현하지 않았다(`winqt_media_send.json` http.notice_file).
 
 | 우선순위·대상 | 참조 근거와 남은 판별점 |
