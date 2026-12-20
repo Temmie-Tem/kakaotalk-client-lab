@@ -244,7 +244,7 @@ impl<'a> Request<'a> {
         if requires_h2(self.host) {
             return h2::Connection::open(stream, self.host, roots, trace)?.request(self, bytes, None);
         }
-        let mut tls = verified_tls(stream, self.host.into(), roots, vec![])?;
+        let mut tls = verified_tls(stream, self.host.into(), roots, vec![b"http/1.1".to_vec()])?;
         let trace = trace.map(|(t, peer)| Http::new(t, peer, &tls.conn));
         tls.write_all(bytes)?;
         tls.write_all(&self.body)?;

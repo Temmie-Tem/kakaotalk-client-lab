@@ -287,7 +287,7 @@ pub(super) struct Connection<S: Read + Write> {
 
 impl<S: Read + Write> Connection<S> {
     pub(super) fn open(stream: S, host: &str, roots: Option<RootCertStore>, trace: Option<(Trace, Option<SocketAddr>)>) -> Result<Self> {
-        let mut io = verified_tls(stream, host.into(), roots, vec![b"h2".to_vec()]).map_err(|e| {
+        let mut io = verified_tls(stream, host.into(), roots, vec![b"h2".to_vec(), b"http/1.1".to_vec()]).map_err(|e| {
             use rustls::{AlertDescription, Error as TlsError};
             let reason = e.get_ref().and_then(|cause| cause.downcast_ref::<TlsError>());
             if matches!(reason, Some(TlsError::AlertReceived(AlertDescription::NoApplicationProtocol)

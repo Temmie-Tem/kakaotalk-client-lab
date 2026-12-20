@@ -147,20 +147,17 @@ fn reset_goaway_and_invalid_frames_stop_without_retry() {
 }
 
 #[test]
-fn alpn_alert_is_an_explicit_h2_error() {
+fn http1_only_alpn_is_an_explicit_h2_error() {
+    // The client offers h2 and http/1.1 like the official win_qt client, so an
+    // http/1.1-only server now selects http/1.1. The client must still refuse it.
     let name = "talkboard.kakao.com";
     let mut roots = rustls::RootCertStore::empty();
     let server = server_alpn(name, &mut roots, vec![b"http/1.1".to_vec()]);
     let (client, peer) = Pipes::pair();
     let handle = std::thread::spawn(move || {
         let mut s = StreamOwned::new(server, peer);
-        let error = s.read(&mut [0]).unwrap_err();
-        assert!(matches!(error.get_ref().and_then(|e| e.downcast_ref::<rustls::Error>()),
-            Some(rustls::Error::NoApplicationProtocol)));
-        // A pipe may write only the first TLS record on handshake failure.
-        while s.conn.wants_write() {
-            s.conn.write_tls(&mut s.sock).unwrap();
-        }
+        let _ = s.read(&mut [0]);
+        assert_eq!(s.conn.alpn_protocol(), Some(b"http/1.1".as_slice()));
     });
     let req = Request::new("GET", name, "/", vec![]);
     assert_eq!(req.send_over(client, roots).err(), Some(Error::H2Required));
