@@ -110,10 +110,9 @@ impl Scenario for Media {
         exchange(&mut s, 3, "CHATONROOM", winqt::chatonroom(7, 0));
         exchange(&mut s, 4, "NOTIREAD", winqt::notiread(7, 0));
         for (n, kind) in [18, 2, 27].into_iter().enumerate() {
-            let id = 5 + n as u32 * 4;
+            let id = 5 + n as u32 * 3;
             let method = if kind == 27 { "MSHIP" } else { "SHIP" };
-            exchange(&mut s, id, "ACTION", winqt::action(7, 1));
-            let ship = request(&mut s, id + 1, method);
+            let ship = request(&mut s, id, method);
             assert_eq!(ship.get("t"), Some(&Value::Int32(kind)));
             if kind == 18 {
                 assert_eq!(ship, winqt::ship(7, &winqt::MediaInfo {
@@ -122,8 +121,8 @@ impl Scenario for Media {
             } else if kind == 27 {
                 assert_eq!(ship.get("sl"), Some(&Value::Array(vec![Value::Int32(11), Value::Int32(10)])));
             }
-            s.write_all(&frame(id + 1, method, status(0).push("rd", Value::Bool(true)))).unwrap();
-            let write = request(&mut s, id + 2, "WRITEMEDIA");
+            s.write_all(&frame(id, method, status(0).push("rd", Value::Bool(true)))).unwrap();
+            let write = request(&mut s, id + 1, "WRITEMEDIA");
             let msg_id = 41 + n as i32;
             let log_id = 91 + n as i64;
             assert_eq!(write.get("msgId"), Some(&Value::Int32(msg_id)));
@@ -142,8 +141,8 @@ impl Scenario for Media {
                 .push("msgId", Value::Int64(msg_id.into())).push("sendAt", Value::Int32(1000));
             let reply = status(0).push("chatId", Value::Int64(7)).push("logId", Value::Int64(log_id))
                 .push("chatLog", Value::Document(log));
-            s.write_all(&frame(id + 2, "WRITEMEDIA", reply)).unwrap();
-            exchange(&mut s, id + 3, "NOTIREAD", winqt::notiread(7, log_id));
+            s.write_all(&frame(id + 1, "WRITEMEDIA", reply)).unwrap();
+            exchange(&mut s, id + 2, "NOTIREAD", winqt::notiread(7, log_id));
         }
     }
 
@@ -205,7 +204,7 @@ fn serial_session_keeps_pilsner_open_through_kage_and_reuses_it_for_reaction() {
     assert!(lines.iter().all(|l| l["ts"].is_f64() && l["mono"].is_f64()));
     assert!(lines.windows(2).all(|w| w[0]["mono"].as_f64() <= w[1]["mono"].as_f64()));
     let packets: Vec<_> = lines.iter().filter(|l| l["event"] == "loco").collect();
-    assert_eq!(packets.len(), 32);
+    assert_eq!(packets.len(), 26);
     for (i, pair) in packets.as_chunks::<2>().0.iter().enumerate() {
         assert_eq!(pair[0]["direction"], "send");
         assert_eq!(pair[1]["direction"], "recv");
@@ -256,6 +255,69 @@ fn serial_session_keeps_pilsner_open_through_kage_and_reuses_it_for_reaction() {
 }
 
 #[derive(Clone)]
+struct MediaThenText;
+
+impl Scenario for MediaThenText {
+    fn serve<S: Read + Write>(self, mut s: StreamOwned<ServerConnection, S>) {
+        request(&mut s, 2, "LOGINLIST");
+        s.write_all(&frame(2, "LOGINLIST", status(0))).unwrap();
+        exchange(&mut s, 3, "CHATONROOM", winqt::chatonroom(7, 0));
+        exchange(&mut s, 4, "NOTIREAD", winqt::notiread(7, 0));
+        request(&mut s, 5, "SHIP");
+        s.write_all(&frame(5, "SHIP", status(0).push("rd", Value::Bool(true)))).unwrap();
+        let write = request(&mut s, 6, "WRITEMEDIA");
+        assert_eq!(write.get("msgId"), Some(&Value::Int32(41)));
+        let log = Document::new().push("type", Value::Int32(18))
+            .push("msgId", Value::Int64(41)).push("sendAt", Value::Int32(1000));
+        let reply = status(0).push("chatId", Value::Int64(7)).push("logId", Value::Int64(91))
+            .push("chatLog", Value::Document(log));
+        s.write_all(&frame(6, "WRITEMEDIA", reply)).unwrap();
+        exchange(&mut s, 7, "NOTIREAD", winqt::notiread(7, 91));
+
+        exchange(&mut s, 8, "ACTION", winqt::action(7, 1));
+        assert_eq!(request(&mut s, 9, "WRITE"), winqt::write(7, "text", 42));
+        let reply = status(0).push("chatId", Value::Int64(7)).push("logId", Value::Int64(92))
+            .push("msgId", Value::Int64(42)).push("sendAt", Value::Int32(1001));
+        s.write_all(&frame(9, "WRITE", reply)).unwrap();
+        exchange(&mut s, 10, "NOTIREAD", winqt::notiread(7, 92));
+    }
+
+    fn check<S: TimedStream>(self, client: &mut Session<S>, _: Document) {
+        let path = std::env::temp_dir().join(format!("loco-typing-{}.txt", std::process::id()));
+        fs::File::create_new(&path).unwrap().write_all(FILE).unwrap();
+        let result = client.send_file(7, &path);
+        fs::remove_file(path).unwrap();
+        assert_eq!(result.unwrap().log_id, 91);
+        assert_eq!(client.send_text(7, "text").unwrap().log_id, 92);
+    }
+}
+
+#[test]
+fn media_skips_action_but_text_still_sends_it() {
+    let mut cfg = SessionConfig::new(WIN_QT, 42, "device".into(), "dummy".into());
+    cfg.post_login = false;
+    cfg.delays = Delays::ZERO;
+    cfg.write_limits.min_interval = Duration::ZERO;
+    cfg.sync_state.msg_id_counter = Some(MsgIdCounter::new(41).unwrap());
+    cfg.media_transport = Box::new(|req| {
+        let reply = match req.host {
+            http::PILSNER => json!({
+                "url":"https://kage.talk.kakao.com/up", "resource":"r", "uploadKey":"k",
+                "resourceType":"vk", "chunkSize":1024, "needReady":false,
+            }),
+            "kage.talk.kakao.com" => {
+                let body = std::str::from_utf8(&req.body).unwrap();
+                let name = body.split_once("filename=\"").unwrap().1.split('"').next().unwrap();
+                json!({"msg":"ok", "info":[{"filename":name, "content_type":"file", "length":FILE.len()}]})
+            }
+            host => panic!("unexpected media host {host}"),
+        };
+        Ok(Response { status: 200, headers: vec![], body: reply.to_string().into_bytes() })
+    });
+    run_session(cfg, MediaThenText);
+}
+
+#[derive(Clone)]
 struct Unobserved;
 
 impl Scenario for Unobserved {
@@ -264,13 +326,12 @@ impl Scenario for Unobserved {
         s.write_all(&frame(2, "LOGINLIST", status(0))).unwrap();
         exchange(&mut s, 3, "CHATONROOM", winqt::chatonroom(7, 0));
         exchange(&mut s, 4, "NOTIREAD", winqt::notiread(7, 0));
-        for (id, rd) in [(5, false), (7, true)] {
-            exchange(&mut s, id, "ACTION", winqt::action(7, 1));
-            request(&mut s, id + 1, "SHIP");
+        for (id, rd) in [(5, false), (6, true)] {
+            request(&mut s, id, "SHIP");
             let reply = status(0).push("rd", Value::Bool(rd));
-            s.write_all(&frame(id + 1, "SHIP", reply)).unwrap();
+            s.write_all(&frame(id, "SHIP", reply)).unwrap();
         }
-        exchange(&mut s, 9, "PING", winqt::ping());
+        exchange(&mut s, 7, "PING", winqt::ping());
     }
 
     fn check<S: TimedStream>(self, client: &mut Session<S>, _: Document) {
@@ -314,10 +375,9 @@ impl Scenario for KageFailure {
         s.write_all(&frame(2, "LOGINLIST", status(0))).unwrap();
         exchange(&mut s, 3, "CHATONROOM", winqt::chatonroom(7, 0));
         exchange(&mut s, 4, "NOTIREAD", winqt::notiread(7, 0));
-        exchange(&mut s, 5, "ACTION", winqt::action(7, 1));
-        request(&mut s, 6, "SHIP");
-        s.write_all(&frame(6, "SHIP", status(0).push("rd", Value::Bool(true)))).unwrap();
-        exchange(&mut s, 7, "PING", winqt::ping());
+        request(&mut s, 5, "SHIP");
+        s.write_all(&frame(5, "SHIP", status(0).push("rd", Value::Bool(true)))).unwrap();
+        exchange(&mut s, 6, "PING", winqt::ping());
     }
 
     fn check<S: TimedStream>(self, client: &mut Session<S>, _: Document) {

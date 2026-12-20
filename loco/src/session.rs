@@ -1239,6 +1239,15 @@ impl<S: TimedStream> Session<S> {
         Ok(())
     }
 
+    /// [관찰] The official client sends no ACTION (typing) before SHIP/MSHIP.
+    pub(crate) fn begin_media(&mut self, chat_id: i64, delay: Duration) -> Result<()> {
+        self.active()?;
+        self.writes.check(Instant::now())?;
+        self.enter_room(chat_id)?;
+        self.pace(Instant::now(), delay)?;
+        Ok(())
+    }
+
     fn send_message(
         &mut self,
         chat_id: i64,

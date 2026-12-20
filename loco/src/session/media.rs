@@ -44,7 +44,7 @@ impl<S: TimedStream> Session<S> {
             [one] => ("SHIP", winqt::ship(chat, one)),
             many => ("MSHIP", winqt::mship(chat, many)),
         };
-        self.begin_message(chat, self.delays.emoticon)?;
+        self.begin_media(chat, self.delays.emoticon)?;
         let packet = self.send_request(method, ship)?;
         match Document::decode(&packet.body)?.get("rd") {
             Some(Value::Bool(true)) => (),

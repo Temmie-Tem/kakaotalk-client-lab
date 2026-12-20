@@ -66,10 +66,6 @@ M은 서버가 알려 준 최신 위치와 앱이 저장을 마친 위치를 따
 - **[관찰]** PC 묶음 사진은 MSHIP, 파일은 SHIP이었고 두 건 모두 `rd=true` 뒤 HTTP 업로드 → WRITEMEDIA → NOTIREAD였다. 묶음 사진은 사진별 GETTRAILER가 이어졌다. 파일 공지는 talkboard HTTP와 FEED 29 → CHGMOMETAS까지 확인했다(`loco/vectors/winqt_media_send.json` notes.mship, notes.file_send, notes.notice_push, http.notice_file).
 - **[관찰]** 단건 사진은 SHIP 2 → prepare·업로드 → WRITEMEDIA 2의 `photo` 문서까지 메모로 확인했다. 전체 LOCO 프레임은 없다. 사진 3건과 파일 1건의 HTTP 응답에서 `hfac=uploadKey` 연결을 확인했다(`loco/vectors/winqt_upload.json` notes.single_photo, notes.writemedia_link).
 - **미확인** `size > chunkSize`의 분할 전송, `offset > 0`, `finalize=false`, `needReady=true` 후속 절차는 표본이 없다. 구현은 분할·ready가 필요하면 업로드 전에 중단한다. 공식 HTTP/2 SETTINGS 값·순서와 의사 헤더 순서도 프록시에서 보이지 않는다(`winqt_upload.json` notes.unknown).
-- **검증 대기** [관찰] 2026-12-21 Rust 사진 발신에서 prepare 200 직후 talk-pilsner 연결을 닫자 Kage가 404 `Not found upload ready key.`를 반환했다. 공식 win_qt처럼 Rust 세션도 talk-pilsner HTTP/2 연결 하나를 업로드 이후까지 유지하도록 변경했다. [추정] 연결 종료가 키 등록을 취소했는지, 연결 유지로 404가 해소되는지는 실서버에서 확인해야 한다.
-  - **[추정]** 세션 경과 시간(session age)이 404에 영향을 줄 수 있다. 관찰한 공식 클라이언트의 업로드는 LOGINLIST 후 최소 270초, Rust는 약 3초 뒤였다. `--wait 270`으로 실서버 검증 대기 중이다.
-  - **[미확인] 실서버 검증 대기 1** `KAKAOLAB_PILSNER_ZERT=1`만 켜고 로그인 직후 인증서 상태를 한 번 조회한다. 같은 연결에서 prepare 후 Kage 404가 재현되는지 확인한다.
-  - **[미확인] 실서버 검증 대기 2** 새 세션에서 `KAKAOLAB_PILSNER_LISTEN=1`만 켠다. `/listen`이 열린 상태로 같은 HTTP/2 연결의 다른 스트림에서 prepare를 보냈는지 확인하고 Kage 404 재현 여부를 비교한다. 두 실험의 근거는 `loco/vectors/winqt_pilsner_session.json`이다.
 - **검증 대기** 사진·파일 발신은 로컬 TLS와 벡터로 검증했다. 실서버 업로드 성공, 단건 사진의 전체 프레임·읽음 순서, talkboard 공지 API는 미검증이다. 공지 등록은 구현하지 않았다(`winqt_media_send.json` http.notice_file).
 
 | 우선순위·대상 | 참조 근거와 남은 판별점 |
@@ -81,6 +77,17 @@ M은 서버가 알려 준 최신 위치와 앱이 저장을 마친 위치를 따
 | P2 URL·서식·미니 | M Android 일반 URL 공유 표본은 1 + urls·f였다. 9(Link)의 objs·metainfo는 정적 단서다(`sources/mooo/research/link.md:25-50`). Windows 공유 카드 71(P.FW, 최상위 f 없음)은 이미 관찰했다(`loco/vectors/winqt_forward.json:51`). 미니는 M에서 1 + emojis(items의 id·len·at), K 서식은 richText의 [시작,길이]와 spoilers의 loc·len이다(`sources/mooo/research/mini-emoticons.md:10-14`, `sources/mooo/research/mini-emoticons.md:36-39`, `sources/kakaobridge/docs/protocol-notes.md:417-439`). Windows 수신 미니의 total_len은 UTF-16이고 at는 출현 순번이다. PC 발신과 서식 범위 단위는 미확인이다. |
 | P3 위치 16·투표 14·게시물 24 | M 수신 위치는 숫자 lat·lng, a·t·c. 투표 생성은 voteId·subtype·title·os의 t=9 객체와 its[].tt, 게시물은 os의 t=1 객체와 ct·jct다. 투표 집계·종료는 별도 미확인이다(`sources/mooo/research/location.md:9-15`, `sources/mooo/research/vote.md:14-23`, `sources/mooo/research/post.md:13-20`). Windows 위치와 투표 카드 표본은 모두 100이다(§2 아래 투표 관찰 참고). 공지 해제와 GETMOMETA(c,ts=[1]) 사용 여부는 미확인이다. M의 CHGMOMETAS에는 c/chatId와 ms/metas가 후보로 있다(`sources/mooo/internal/protocol/chatmeta/moim.go:11-49`, `sources/mooo/internal/protocol/events/events.go:323-328`). |
 | P3 기타 표시 | M의 21(Nudge)은 Android 정적 이름만으로 발신·본문을 알 수 없다. 28·29는 LargeVideo·LargeFile 명칭만 참고한다(`sources/mooo/research/nudge.md:5-13`, `sources/mooo/research/nudge.md:20-29`, `sources/mooo/research/message-types.md:3-15`, `sources/mooo/research/message-types.md:65-67`). Windows의 대형 이모티콘 25 수신·20 발신·통화 51 invite/canceled는 확인됐다(`loco/vectors/winqt_emoticon_large.json:24-26`, `loco/vectors/winqt_emoticon.json:31-36`, `loco/vectors/winqt_call.json:18-21`). M의 51에는 bye·noanswer·deny·영상 v_ 계열도 있다(`sources/mooo/research/calls.md:26-39`). 최소판은 미지원 표시와 통화 알림만 제공한다. M도 알 수 없는 유형을 별도 이벤트로 처리한다(`sources/mooo/research/typed-events.md:12-15`). |
+
+#### Kage 업로드 404
+
+**[관찰] 2026-12-21 실서버 · 미해결.** Rust 클라이언트는 prepare가 200으로 성공해도 Kage에서 404 `Not found upload ready key.`를 받았다. Rust 시도 사이에 공식 win_qt는 같은 계정·기기에서 같은 파일을 보내는 데 성공했다. 다음 조건을 공식 클라이언트와 맞춰도 404가 재현됐다.
+
+- 같은 파일의 SHIP·prepare·업로드 요청 바이트, 토큰, talk-pilsner·Kage 서버 IP, prepare → 업로드 간격(0.26초)을 맞췄다. `--renew`로 새로 받은 토큰도 실패했다.
+- 로그인 325초 뒤에 업로드했다. LOGINLIST의 `rp`·`lastTokenId`·`lbk` 값과 `bg` 생략은 공식 클라이언트의 첫 업로드 성공 때와 같았다.
+- talk-pilsner HTTP/2 연결 하나를 유지하고 같은 연결에서 `/zert` 상태를 조회한 뒤 `/listen` 스트림을 열어 둔 채 prepare를 보냈다.
+- HTTP와 LOCO 모두 mitmproxy를 경유했고 MEMBER·BLSYNC·ACTION은 보내지 않았다.
+
+**[미확인]** 다음 조사 후보는 공식 클라이언트의 동적 분석(관찰만)과 통신 기록에 드러나지 않는 서버 측 조건이다.
 
 ### 투표 참여는 구현 범위 밖
 
