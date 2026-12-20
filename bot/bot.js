@@ -130,6 +130,14 @@ export class Bot {
     }
   }
 
+  /** Read the command first, like a person would: a reply to an unread message looks automated.
+   * A normal WRITE also advances the read mark, but shares (noSeen) and reactions do not. */
+  async #command(handler, ctx) {
+    try { await this.#client.markRead(ctx.chatId, ctx.logId); }
+    catch (error) { this.#log(`mark_read failed (${error?.code ?? error?.name ?? 'error'})`); }
+    await this.#invoke(handler, ctx);
+  }
+
   async #invoke(handler, ctx) {
     try { await handler(ctx); }
     catch (error) { this.#log(`handler failed (${error?.name ?? 'error'})`); }
@@ -165,7 +173,7 @@ export class Bot {
       };
       // Edits, deleted logs and feed rows must never re-run a command.
       if (type === 'message' && !event.action && authorId && logId && this.#commands.has(name)) {
-        void this.#invoke(this.#commands.get(name), ctx);
+        void this.#command(this.#commands.get(name), ctx);
       }
       for (const handler of this.#listeners.get(type) ?? []) void this.#invoke(handler, ctx);
     } catch {

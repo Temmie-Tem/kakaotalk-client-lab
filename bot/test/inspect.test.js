@@ -13,6 +13,7 @@ async function setup(t, options = {}) {
   client.source = { kind: 1, type_name: 'text', message: '비밀😺', attachment: null };
   client.request = async (cmd, args) => {
     if (cmd === 'status') return { user_id: 123 };
+    if (cmd === 'mark_read') { client.reads = (client.reads ?? 0) + 1; return {}; }
     calls.push({ cmd, args });
     if (cmd === client.fail) throw new DaemonError(client.code, 'private daemon detail');
     return cmd === 'inspect' ? client.source : {};
@@ -23,7 +24,7 @@ async function setup(t, options = {}) {
   async function push(message, log = {}, chat_id = 7) {
     client.emit('event', { event: 'message', chat_id, log_id: 42,
       chat_log: { message, author_id: 11, kind: 26, src_log_id: sourceId, ...log } });
-    await turn();
+    for (let i = 0; i < 4; i++) await turn(); // mark_read precedes each command
   }
   const replies = () => calls.filter(c => c.cmd === 'reply').map(c => c.args.text);
   return { client, calls, push, replies };

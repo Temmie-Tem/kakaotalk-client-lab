@@ -14,6 +14,7 @@ function message(text, chat_id = 7, author_id = 11) {
 // Exercise the real SDK from daemon event bytes through outbound command bytes.
 async function setup(t, options = {}, factory = opts => new Bot(opts)) {
   const writes = [];
+  const reads = [];
   const logs = [];
   let events;
   const client = new DaemonClient({
@@ -22,7 +23,8 @@ async function setup(t, options = {}, factory = opts => new Bot(opts)) {
         read() {},
         write(chunk, encoding, done) {
           const { id, cmd, args } = JSON.parse(chunk);
-          if (cmd !== 'subscribe' && cmd !== 'status') writes.push({ cmd, args });
+          if (cmd === 'mark_read') reads.push(args);
+          else if (cmd !== 'subscribe' && cmd !== 'status') writes.push({ cmd, args });
           const result = cmd === 'status' ? state : cmd === 'subscribe' ? { subscribed: true } : {};
           this.push(JSON.stringify({ id, ok: true, result }) + '\n');
           if (cmd === 'subscribe') this.push(JSON.stringify(state) + '\n');
@@ -39,9 +41,9 @@ async function setup(t, options = {}, factory = opts => new Bot(opts)) {
   await turn();
   async function push(...rows) {
     events.push(rows.map(row => typeof row === 'string' ? row : JSON.stringify(row)).join('\n') + '\n');
-    await turn();
+    for (let i = 0; i < 4; i++) await turn(); // mark_read round trip precedes each command handler
   }
-  return { bot, client, writes, logs, push };
+  return { bot, client, writes, reads, logs, push };
 }
 
 test('allowlist and marker cannot silently default to unsafe values', () => {
@@ -166,4 +168,12 @@ test('command names are case-insensitive (phones auto-capitalize)', async t => {
   await push(message('!Json a'), message('!JSON b'), message('!json c'));
   await turn();
   assert.deepEqual(writes.map(w => w.args.text), ['[bot] a', '[bot] b', '[bot] c']);
+});
+
+test('a command is marked read before the bot acts on it', async t => {
+  const { bot, writes, reads, push } = await setup(t);
+  bot.command('hi', ctx => ctx.reply('hello'));
+  await push(message('!hi'), message('plain text'));
+  assert.deepEqual(reads, [{ chat_id: 7, log_id: 8 }]);
+  assert.deepEqual(writes.map(w => w.cmd), ['reply']);
 });
