@@ -174,3 +174,5 @@ mod harness;
 mod upload;
 #[path = "common/proxy.rs"]
 mod proxy;
+#[path = "common/pilsner.rs"]
+mod pilsner;

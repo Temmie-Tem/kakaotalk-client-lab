@@ -10,6 +10,20 @@ appends one compact JSON object and a newline per event, then flushes. It create
 files with mode 0600 and rejects existing files with group or other permissions.
 Opening errors stop setup. Write errors go to stderr and do not trigger retries.
 
+## Experimental Pilsner startup
+
+Both switches default to off. Set only `KAKAOLAB_PILSNER_ZERT=1` to fetch
+`/zert/cert/v1/status/by-session` once after LOGINLIST, or only
+`KAKAOLAB_PILSNER_LISTEN=1` to keep `/listen` open alongside prepare. With
+both enabled the status GET runs first. No interval timer or reconnect is
+scheduled. The CLI prints topic, content type and payload size for events.
+
+The usual `http` records show the requests and the initial /listen response
+headers. Match their `connection_id` to prepare and check for distinct
+`stream_id` values. Each decoded message adds a `pilsner_frame` record with
+`topic`, `content_type` and `payload_len` in bytes. The payload and user ID
+are omitted. A `pilsner_end` record describes an observed end or reset.
+
 ## Local proxy debugging
 
 In `live`, set `KAKAOLAB_PROXY=127.0.0.1:8080` for regular-mode HTTP CONNECT

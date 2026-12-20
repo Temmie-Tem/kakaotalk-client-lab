@@ -2,6 +2,7 @@
 
 mod edit;
 mod media;
+mod pilsner;
 mod rooms;
 mod sync;
 pub use rooms::{CachedMember, ChatKind, RoomInfo};
@@ -120,6 +121,11 @@ pub struct SessionConfig {
     pub renewal: Option<Renewal>,
     /// Receives credentials and file data. Override only for trusted offline fixtures.
     pub media_transport: HttpTransport,
+    streaming: std::sync::Weak<dyn pilsner::StreamingClient>,
+    /// Experimental one-shot certificate status GET after LOGINLIST.
+    pub pilsner_zert: bool,
+    /// Experimental streaming GET on the media connection after LOGINLIST.
+    pub pilsner_listen: bool,
     trace: Option<crate::Trace>,
     loco_proxy: Option<SocketAddr>,
     /// None resolves the ticket service at login time.
@@ -164,14 +170,11 @@ impl SessionConfig {
     ) {
         self.loco_proxy = config.loco_proxy();
         self.root_store = config.roots();
-        let client = || -> HttpTransport {
-            let mut client = crate::http::Client::with_dialer(config.clone(), dial.clone());
-            Box::new(move |request| client.send(request))
-        };
         if let Some(renewal) = &mut self.renewal {
-            renewal.network = Some(client());
+            let mut client = crate::http::Client::with_dialer(config.clone(), dial.clone());
+            renewal.network = Some(Box::new(move |request| client.send(request)));
         }
-        self.media_transport = client();
+        self.set_media_client(crate::http::Client::with_dialer(config, dial));
     }
 
     /// Append local diagnostics containing private messages, URLs and identifiers.
@@ -190,6 +193,7 @@ impl SessionConfig {
     }
 
     pub fn new(profile: ClientProfile, user_id: i64, duuid: String, oauth_token: String) -> Self {
+        let (media_transport, streaming) = pilsner::transport(crate::http::Client::default());
         Self {
             profile,
             user_id,
@@ -198,10 +202,10 @@ impl SessionConfig {
             renewal: None,
             trace: None,
             loco_proxy: None,
-            media_transport: {
-                let mut client = crate::http::Client::default();
-                Box::new(move |request| client.send(request))
-            },
+            media_transport,
+            streaming,
+            pilsner_zert: false,
+            pilsner_listen: false,
             checkin_target: None,
             loco_sni: "kakao.com".into(),
             root_store: None,
@@ -267,6 +271,8 @@ pub struct Session<S: TimedStream = TcpStream> {
     trace: Option<crate::Trace>,
     renewal: Option<Renewal>,
     media: media::Client,
+    zert: Option<winqt::ZertStatus>,
+    subscription: Option<pilsner::Subscription>,
     queued: VecDeque<Push>,
     state: SyncState,
     user_id: i64,
@@ -361,6 +367,8 @@ impl<S: TimedStream> Session<S> {
             conn: open()?,
             trace: cfg.trace.clone(),
             renewal: cfg.renewal,
+            zert: None,
+            subscription: None,
             media: media::Client {
                 profile: cfg.profile,
                 duuid: cfg.duuid.clone(),
@@ -428,6 +436,7 @@ impl<S: TimedStream> Session<S> {
         let mut known = cfg.known_user_ids;
         known.insert(cfg.user_id);
         let plan = session.state.login_plan(&login, &previous, known)?;
+        session.start_pilsner(cfg.pilsner_zert, cfg.pilsner_listen, cfg.streaming)?;
         if cfg.post_login {
             session.post_login(start, plan)?;
         }
@@ -1014,7 +1023,14 @@ impl<S: TimedStream> Session<S> {
                 }
                 return Ok(self.queued.pop_front());
             }
+            if let Some(frame) = self.poll_pilsner() {
+                self.room_ticks(deadline)?;
+                return Ok(Some(Push::Pilsner(frame)));
+            }
             let mut until = deadline;
+            if self.subscription.is_some() {
+                until = until.min(Instant::now() + Duration::from_millis(100));
+            }
             if !self.pending.values().any(|p| matches!(p.0, Control::Ping)) && !self.ping_interval.is_zero() {
                 let due = self
                     .idle_since
@@ -1024,13 +1040,15 @@ impl<S: TimedStream> Session<S> {
                 if due <= now && now < deadline {
                     self.control(Control::Ping)?;
                 } else {
-                    until = due.min(deadline);
+                    until = due.min(until);
                 }
             }
             if let Some(packet) = self.receive(until)? {
                 self.push(&packet)?;
             } else if Instant::now() >= deadline {
-                return Ok(None);
+                // A short caller timeout can expire inside the LOCO read
+                // while the HTTP connection has already received an event.
+                return Ok(self.poll_pilsner().map(Push::Pilsner));
             }
         }
     }

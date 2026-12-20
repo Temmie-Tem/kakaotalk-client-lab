@@ -4,7 +4,7 @@ use crate::profile::{ClientProfile, WIN_QT};
 use crate::{Error, Result};
 use serde_json::json;
 
-pub(super) const PILSNER: &str = "talk-pilsner.kakao.com";
+pub(crate) const PILSNER: &str = "talk-pilsner.kakao.com";
 
 /// Supply the combined access_token-duuid value. Never log these headers.
 pub fn pilsner_headers(

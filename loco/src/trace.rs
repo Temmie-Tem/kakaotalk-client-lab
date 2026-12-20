@@ -114,6 +114,16 @@ impl Trace {
         }
     }
 
+    pub(crate) fn pilsner(&self, frame: &crate::winqt::PilsnerFrame) {
+        self.emit(self.event("pilsner_frame", "recv", json!({
+            "topic": frame.topic, "content_type": frame.content_type, "payload_len": frame.payload.len(),
+        })));
+    }
+
+    pub(crate) fn pilsner_end(&self, reason: &str) {
+        self.emit(self.event("pilsner_end", "recv", json!({ "reason": reason })));
+    }
+
     pub(crate) fn packet(&self, direction: &str, packet: &Packet) {
         let h = &packet.header;
         let mut fields = self.event("loco", direction, json!({

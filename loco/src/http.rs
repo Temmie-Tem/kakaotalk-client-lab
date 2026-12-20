@@ -47,7 +47,12 @@ pub(crate) fn requires_h2(host: &str) -> bool {
 
 type Connector<S> = Box<dyn FnMut(&str) -> Result<(S, Option<RootCertStore>)> + Send>;
 
-/// One lazy, sequential HTTP/2 connection per supported origin. Dropping the
+pub(crate) trait StreamHandler: Send {
+    fn data(&mut self, bytes: &[u8]) -> Result<()>;
+    fn end(&mut self, error: Option<Error>);
+}
+
+/// One lazy HTTP/2 connection per supported origin. Dropping the
 /// client closes both. HTTP/1.1 connections are never cached.
 pub struct Client<S: TimedStream = TcpStream> {
     connect: Connector<S>,
@@ -89,6 +94,31 @@ impl<S: TimedStream> Client<S> {
     }
 
     pub fn send(&mut self, request: &Request<'_>) -> Result<Response> {
+        self.dispatch(request, None)
+    }
+
+    pub(crate) fn stream(&mut self, request: &Request<'_>, handler: Box<dyn StreamHandler>) -> Result<Response> {
+        if request.method != "GET" || !request.body.is_empty() || !requires_h2(request.host) {
+            return Err(INVALID);
+        }
+        self.dispatch(request, Some(handler))
+    }
+
+    // A healthy startup connection must survive a long pre-action wait.
+    // EOF, GOAWAY and other retirement conditions still take precedence.
+    pub(crate) fn retain_connection(&mut self, host: &str) {
+        if let Some(index) = H2_HOSTS.iter().position(|h| host.eq_ignore_ascii_case(h)) {
+            if let Some(conn) = &mut self.connections[index] { conn.keep_alive = true; }
+        }
+    }
+
+    pub(crate) fn poll(&mut self) {
+        for conn in self.connections.iter_mut().flatten() {
+            conn.poll();
+        }
+    }
+
+    fn dispatch(&mut self, request: &Request<'_>, handler: Option<Box<dyn StreamHandler>>) -> Result<Response> {
         let headers = request.wire_headers()?;
         let trace = Trace::current(request).map(|t| match self.proxy {
             Some(addr) => t.via(addr, format!("{}:443", request.host)),
@@ -111,7 +141,7 @@ impl<S: TimedStream> Client<S> {
             *slot = Some(h2::Connection::open(stream, request.host, roots, trace)?);
         }
         let conn = slot.as_mut().unwrap();
-        let result = conn.request(request, &headers);
+        let result = conn.request(request, &headers, handler);
         if conn.retired() { *slot = None; }
         result
     }
@@ -212,7 +242,7 @@ impl<'a> Request<'a> {
         trace: Option<(Trace, Option<SocketAddr>)>,
     ) -> Result<Response> {
         if requires_h2(self.host) {
-            return h2::Connection::open(stream, self.host, roots, trace)?.request(self, bytes);
+            return h2::Connection::open(stream, self.host, roots, trace)?.request(self, bytes, None);
         }
         let mut tls = verified_tls(stream, self.host.into(), roots, vec![])?;
         let trace = trace.map(|(t, peer)| Http::new(t, peer, &tls.conn));

@@ -113,6 +113,9 @@ const USAGE: &str = concat!(
     "--emoticon <chat_id> <path> [text]\n",
     "Media sends require KAKAOLAB_CHAT_ID. Share text (1) or photos (2). Edit or delete only your own cached messages. ",
     "Send only owned 360x360 type-20 emoticons. Large emoticons are receive-only.\n",
+    "Experimental, independent and off by default (after LOGINLIST):\n",
+    "  KAKAOLAB_PILSNER_ZERT=1   GET certificate status once\n",
+    "  KAKAOLAB_PILSNER_LISTEN=1 keep /listen open alongside prepare\n",
     "Optional KAKAOLAB_TRACE=<path> appends private JSONL (messages, IDs and URLs). Never commit it.\n",
     "Local debugging only (the proxy may see credentials and messages):\n",
     "  KAKAOLAB_PROXY=host:port  HTTP CONNECT via 127.0.0.1, [::1] or localhost\n",
@@ -184,6 +187,11 @@ fn run<S: TimedStream>(session: &mut Session<S>, mode: Mode, path: &Path, user: 
     Ok(())
 }
 
+fn show_pilsner(frame: loco::winqt::PilsnerFrame) {
+    println!("PILSNER {} {} ({} bytes)", frame.topic.escape_debug(),
+        frame.content_type.escape_debug(), frame.payload.len());
+}
+
 fn listen<S: TimedStream>(
     session: &mut Session<S>, duration: Duration, open: Option<i64>, path: &Path, user: i64,
 ) -> Result<()> {
@@ -195,6 +203,10 @@ fn listen<S: TimedStream>(
     while let Some(left) = end.checked_duration_since(Instant::now()) {
         match session.next_event(left)? {
             None => break,
+            Some(Push::Pilsner(frame)) => {
+                show_pilsner(frame);
+                continue;
+            }
             Some(Push::Msg(msg)) => {
                 if let Some(name) = session.sync_state().nickname(msg.chat_id, msg.chat_log.author_id) {
                     print!("[{}] ", display_text(name).escape_debug());
@@ -367,6 +379,8 @@ fn live() -> Result<()> {
         println!("renewed=true refresh_rotated={rotated}");
         return Ok(());
     }
+    cfg.pilsner_zert = env::var("KAKAOLAB_PILSNER_ZERT").as_deref() == Ok("1");
+    cfg.pilsner_listen = env::var("KAKAOLAB_PILSNER_LISTEN").as_deref() == Ok("1");
     let user = cfg.user_id;
     let state_path = state::path_for(&path);
     cfg.sync_state = state::load(&state_path, user)?;
@@ -391,7 +405,10 @@ fn live() -> Result<()> {
     println!("chat count: {}", chats.len());
     println!("SETST ok");
     state::save(&state_path, user, session.sync_state())?;
+    session.drain_pilsner(show_pilsner);
     let result = run(&mut session, mode, &state_path, user);
+    // An upload error can follow a successful prepare with interleaved events.
+    session.drain_pilsner(show_pilsner);
     // Keep a confirmed WRITE cursor even if the subsequent receipt failed.
     let saved = state::save(&state_path, user, session.sync_state());
     result?;

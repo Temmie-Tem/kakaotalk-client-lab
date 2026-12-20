@@ -10,6 +10,9 @@ mod forward;
 pub(crate) mod media;
 mod meta;
 mod openchat;
+pub(crate) mod pilsner;
+pub use pilsner::{PilsnerFrame, ZertStatus};
+pub(crate) use reaction::PILSNER;
 mod reaction;
 mod readstate;
 mod reply;
@@ -502,6 +505,7 @@ impl SyncAction {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Push {
+    Pilsner(PilsnerFrame),
     Msg(MsgPush),
     SyncModMsg(ModifyMsgReply),
     SyncDlMsg(DeleteMsgReply),

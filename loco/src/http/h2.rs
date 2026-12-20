@@ -1,5 +1,5 @@
-//! Blocking HTTP/2 with one active stream per connection and no server push.
-use super::{Http, Trace, SocketAddr, hpack, valid_field, Request, Response, MAX_BODY, MAX_METADATA};
+//! Blocking HTTP/2 with one ordinary request alongside a streaming GET. Push is disabled.
+use super::{StreamHandler, Http, Trace, SocketAddr, hpack, valid_field, Request, Response, MAX_BODY, MAX_METADATA};
 use crate::{Error, Result};
 use crate::transport::{verified_tls, TimedStream};
 use rustls::{ClientConnection, RootCertStore, StreamOwned};
@@ -75,19 +75,13 @@ impl Frame {
         }
         Ok(data)
     }
+}
 
-    fn block<S: Read + Write>(&self, wire: &mut Wire<S>) -> Result<Vec<u8>> {
-        let mut block = self.payload()?.to_vec();
-        let mut flags = self.flags;
-        while flags & END_HEADERS == 0 {
-            let next = wire.read()?;
-            if next.kind != CONTINUATION || next.stream != self.stream { return Err(BAD); }
-            if block.len() + next.data.len() > MAX_METADATA { return Err(Error::BufferTooLarge); }
-            block.extend(next.data);
-            flags = next.flags;
-        }
-        Ok(block)
-    }
+struct Streaming {
+    id: u32,
+    handler: Box<dyn StreamHandler>,
+    unpolled: usize,
+    deferred: u32,
 }
 
 struct Peer {
@@ -95,7 +89,7 @@ struct Peer {
     stream: i64,
     initial: i64,
     frame: usize,
-    blocked: bool,
+    max_streams: u32,
     encoder: hpack::Encoder,
 }
 
@@ -107,7 +101,7 @@ impl Peer {
             let value = word(&item[2..]);
             match u16::from_be_bytes([item[0], item[1]]) {
                 1 => self.encoder.limit(value as usize),
-                3 => self.blocked = value == 0,
+                3 => self.max_streams = value,
                 2 if value > 1 => return Err(BAD),
                 4 => {
                     let n = i64::from(value);
@@ -187,6 +181,7 @@ fn finish(response: Response) -> Result<Response> {
 struct Wire<S: Read + Write> {
     io: StreamOwned<ClientConnection, S>,
     pending: Vec<u8>,
+    continued: Option<Frame>,
     trace: Option<Box<Http>>,
 }
 
@@ -204,7 +199,7 @@ impl<S: Read + Write> Wire<S> {
     }
 
     // Preserve partial frames when the idle probe times out mid-record.
-    fn read(&mut self) -> Result<Frame> {
+    fn read_frame(&mut self) -> Result<Frame> {
         let pending = &mut self.pending;
         let io = &mut self.io;
         loop {
@@ -233,6 +228,37 @@ impl<S: Read + Write> Wire<S> {
         Ok(frame)
     }
 
+    // Keep the whole header block across idle timeouts, including the
+    // original END_STREAM flag. Decode HPACK in connection order.
+    fn read(&mut self) -> Result<Frame> {
+        loop {
+            let mut f = self.read_frame()?;
+            if let Some(mut head) = self.continued.take() {
+                if f.kind != CONTINUATION || f.stream != head.stream { return Err(BAD); }
+                if head.data.len() + f.data.len() > MAX_METADATA { return Err(Error::BufferTooLarge); }
+                head.data.extend(f.data);
+                head.flags |= f.flags & END_HEADERS;
+                f = head;
+            } else if f.kind == HEADERS {
+                if f.flags & (8 | 32) != 0 { f.data = f.payload()?.to_vec(); }
+                f.flags &= !(8 | 32);
+            }
+            if f.kind != HEADERS || f.flags & END_HEADERS != 0 { return Ok(f); }
+            self.continued = Some(f);
+        }
+    }
+
+    fn credit(&mut self, f: &Frame, restore_stream: bool) -> Result<()> {
+        if !f.data.is_empty() {
+            // Padding consumes credit too. Restore connection credit even
+            // on the final DATA, when there is no stream window left.
+            let update = (f.data.len() as u32).to_be_bytes();
+            self.send(WINDOW, 0, 0, &update)?;
+            if restore_stream && f.flags & END_STREAM == 0 { self.send(WINDOW, 0, f.stream, &update)?; }
+        }
+        Ok(())
+    }
+
     fn send_headers(&mut self, id: u32, headers: &[u8], empty: bool) -> Result<()> {
         let mut parts = headers.chunks(FRAME).peekable();
         let mut kind = HEADERS;
@@ -252,8 +278,10 @@ pub(super) struct Connection<S: Read + Write> {
     decoder: hpack::Decoder,
     acked: bool,
     next: u32,
+    streaming: Option<Streaming>,
     draining: bool,
     broken: bool,
+    pub(super) keep_alive: bool,
     last_used: Instant,
 }
 
@@ -274,20 +302,22 @@ impl<S: Read + Write> Connection<S> {
         io.write_all(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")?;
         // [추정] Disable push, retain the RFC defaults for all other settings.
         let trace = trace.map(|(t, peer)| Box::new(Http::new(t, peer, &io.conn)));
-        let mut wire = Wire { io, trace, pending: Vec::new() };
+        let mut wire = Wire { io, trace, pending: Vec::new(), continued: None };
         wire.send(SETTINGS, 0, 0, &[0, 2, 0, 0, 0, 0])?;
         wire.io.flush()?;
         let mut conn = Self {
             wire,
             peer: Peer {
                 connection: 65535, stream: 65535, initial: 65535, frame: FRAME,
-                blocked: false, encoder: hpack::Encoder::new(),
+                max_streams: u32::MAX, encoder: hpack::Encoder::new(),
             },
             decoder: hpack::Decoder::new(4096),
             acked: false,
             next: 1,
+            streaming: None,
             draining: false,
             broken: false,
+            keep_alive: false,
             last_used: Instant::now(),
         };
         let first = conn.wire.read()?;
@@ -303,9 +333,52 @@ impl<S: Read + Write> Connection<S> {
         self.broken || self.draining || self.next > 0x7fff_ffff
     }
 
-    // With no active stream, late window updates and resets on closed streams
-    // are harmless. Peer SETTINGS still change the next stream's initial credit.
+    fn end_stream(&mut self, reason: Option<Error>) {
+        if let Some(mut stream) = self.streaming.take() {
+            stream.handler.end(reason);
+            self.last_used = Instant::now();
+        }
+    }
+
+    // The GET has already sent END_STREAM. It has no outgoing DATA credit
+    // to update, and its reset must never be attributed to the current POST.
     fn control(&mut self, f: Frame, active: Option<u32>) -> Result<()> {
+        if let Some(stream) = self.streaming.as_mut().filter(|s| s.id == f.stream) {
+            match f.kind {
+                DATA => {
+                    // Once a full response budget has accumulated between
+                    // polls, withhold only this stream's credit. The POST can
+                    // still finish and the caller can drain every queued event.
+                    stream.unpolled += f.data.len();
+                    if stream.unpolled > MAX_BODY {
+                        stream.deferred += f.data.len() as u32;
+                        if stream.deferred > 65535 { return Err(BAD); }
+                    }
+                    let result = stream.handler.data(f.payload()?);
+                    self.wire.credit(&f, stream.deferred == 0)?;
+                    if let Err(e) = result {
+                        if f.flags & END_STREAM == 0 {
+                            self.wire.send(RESET, 0, f.stream, &8u32.to_be_bytes())?;
+                        }
+                        self.end_stream(Some(e));
+                    } else if f.flags & END_STREAM != 0 {
+                        self.end_stream(None);
+                    }
+                    return Ok(());
+                }
+                HEADERS => {
+                    let mut trailers = Response { status: 200, headers: vec![], body: vec![] };
+                    receive_headers(&mut self.decoder, &f.data, &mut trailers, f.flags & END_STREAM != 0)?;
+                    self.end_stream(None);
+                    return Ok(());
+                }
+                RESET if f.data.len() == 4 => {
+                    self.end_stream(Some(Error::H2Reset(word(&f.data))));
+                    return Ok(());
+                }
+                _ => (),
+            }
+        }
         let data = &f.data;
         let closed = f.stream % 2 == 1 && f.stream < self.next && Some(f.stream) != active;
         match (f.kind, f.stream) {
@@ -344,15 +417,20 @@ impl<S: Read + Write> Connection<S> {
         Ok(())
     }
 
-    pub(super) fn request(&mut self, request: &Request<'_>, headers: &[u8]) -> Result<Response> {
-        let result = self.exchange(request, headers);
+    pub(super) fn request(
+        &mut self, request: &Request<'_>, headers: &[u8], stream: Option<Box<dyn StreamHandler>>,
+    ) -> Result<Response> {
+        if stream.is_some() && self.streaming.is_some() { return Err(BAD); }
+        let result = self.exchange(request, headers, stream);
         self.last_used = Instant::now();
         self.broken = !matches!(result, Ok(_) | Err(Error::H2Reset(_)));
         result
     }
 
-    fn exchange(&mut self, request: &Request<'_>, headers: &[u8]) -> Result<Response> {
-        while self.peer.blocked {
+    fn exchange(
+        &mut self, request: &Request<'_>, headers: &[u8], mut stream: Option<Box<dyn StreamHandler>>,
+    ) -> Result<Response> {
+        while self.peer.max_streams <= u32::from(self.streaming.is_some()) {
             let f = self.wire.read()?;
             self.control(f, None)?;
             self.wire.io.flush()?;
@@ -373,20 +451,21 @@ impl<S: Read + Write> Connection<S> {
             let end = f.flags & END_STREAM != 0;
             match f.kind {
                 HEADERS if f.stream == id => {
-                    let block = f.block(&mut self.wire)?;
-                    receive_headers(&mut self.decoder, &block, &mut response, end)?;
+                    receive_headers(&mut self.decoder, &f.data, &mut response, end)?;
+                    if response.status == 200 {
+                        if let Some(handler) = stream.take() {
+                            self.streaming = Some(Streaming { id, handler, unpolled: 0, deferred: 0 });
+                            if end { self.end_stream(None); }
+                            if let Some(t) = &self.wire.trace { t.response(request, Some(id), &response); }
+                            return Ok(response);
+                        }
+                    }
                 }
                 DATA if f.stream == id && !matches!(response.status, 0 | 204 | 304) => {
                     let payload = f.payload()?;
                     if payload.len() > MAX_BODY - response.body.len() { return Err(Error::BodyTooLarge); }
                     response.body.extend_from_slice(payload);
-                    if !f.data.is_empty() {
-                        // Restore credit immediately, including padding and
-                        // connection credit for the last DATA of every stream.
-                        let update = (f.data.len() as u32).to_be_bytes();
-                        self.wire.send(WINDOW, 0, 0, &update)?;
-                        if !end { self.wire.send(WINDOW, 0, id, &update)?; }
-                    }
+                    self.wire.credit(&f, true)?;
                 }
                 _ => {
                     self.control(f, Some(id))?;
@@ -415,27 +494,56 @@ impl<S: TimedStream> Connection<S> {
             let io = &self.wire.io;
             self.wire.trace = trace.map(|t| Box::new(Http::new(t.clone(), io.sock.remote_addr(), &io.conn)));
         }
-        if self.retired() || self.last_used.elapsed() > IDLE { return false; }
+        if self.retired() || (!self.keep_alive && self.streaming.is_none() && self.last_used.elapsed() > IDLE) { return false; }
+        self.probe();
+        !self.retired()
+    }
+
+    pub(super) fn poll(&mut self) {
+        if self.retired() { return; }
+        let Some(stream) = &mut self.streaming else { return };
+        stream.unpolled = 0;
+        if stream.deferred != 0 {
+            let credit = std::mem::take(&mut stream.deferred).to_be_bytes();
+            if let Err(e) = self.wire.send(WINDOW, 0, stream.id, &credit)
+                .and_then(|_| Ok(self.wire.io.flush()?))
+            {
+                self.broken = true;
+                self.end_stream(Some(e));
+                return;
+            }
+        }
+        self.probe();
+    }
+
+    fn probe(&mut self) {
         let result = self.drain();
         let restored = self.wire.io.sock.set_read_timeout(Some(super::TIMEOUT));
-        self.broken = result.is_err() || restored.is_err();
-        !self.retired()
+        if let Err(e) = result.and(restored.map_err(Error::from)) {
+            self.broken = true;
+            self.end_stream(Some(e));
+        }
     }
 
     fn drain(&mut self) -> Result<()> {
         self.wire.io.sock.set_read_timeout(Some(Duration::from_millis(2)))?;
-        loop {
+        // Bound each idle turn even when the peer is continuously sending.
+        for _ in 0..64 {
             match self.wire.read() {
                 Err(Error::Io(ErrorKind::WouldBlock | ErrorKind::TimedOut)) => return Ok(()),
                 frame => self.control(frame?, None)?,
             }
             self.wire.io.flush()?;
         }
+        Ok(())
     }
 }
 
 impl<S: Read + Write> Drop for Connection<S> {
     fn drop(&mut self) {
+        if self.retired() {
+            self.end_stream(Some(Error::SessionEnded("HTTP/2 connection closed")));
+        }
         if !self.broken {
             // Push is disabled, so we processed no peer-initiated streams.
             let _ = self.wire.send(GOAWAY, 0, 0, &[0; 8]);
