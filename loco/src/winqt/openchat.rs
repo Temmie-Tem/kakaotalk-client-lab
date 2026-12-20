@@ -1,4 +1,4 @@
-//! Windows group open chat. Link IDs are i64 in replies and i32 on observed requests.
+//! Windows group and direct open chat. Link IDs are i64 in replies and i32 on observed requests.
 
 use super::{ids, int, narrow, optional_int, room, text, ChatLog, Push};
 use crate::bson::{Document, Value};
@@ -15,6 +15,7 @@ pub fn notiread_open(chat: i64, link: i32, watermark: i64) -> Document {
         .push("watermark", Value::Int64(watermark))
 }
 
+/// Typing in OM and OD uses linkId, while NOTIREAD uses li.
 pub fn action_open(chat: i64, link: i32) -> Document {
     room(chat).push("linkId", Value::Int32(link)).push("type", Value::Int32(1))
 }
@@ -133,6 +134,9 @@ pub struct OpenMember {
     pub nickname: String,
     pub mt: Option<i32>,
     pub ptp: Option<i32>,
+    /// The member's reusable open profile link, distinct from the group link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pli: Option<i64>,
 }
 
 impl OpenMember {
@@ -142,6 +146,7 @@ impl OpenMember {
             nickname: text(doc, "nickName")?,
             mt: number32(doc, "mt")?,
             ptp: number32(doc, "ptp")?,
+            pli: optional_int(doc, "pli")?,
         })
     }
 }
@@ -163,12 +168,14 @@ pub struct OpenLink {
     pub host_opt: Option<i32>,
     pub vt: i32,
     pub link_type: i32,
-    pub pa: bool,
+    pub pa: Option<bool>,
     pub ac: bool,
     pub ex: bool,
     pub ca: i64,
-    pub description: String,
-    pub member_limit: i32,
+    pub description: Option<String>,
+    pub member_limit: Option<i32>,
+    pub oc: Option<OpenCard>,
+    pub op: Option<OpenProfileInfo>,
     pub searchable: bool,
     pub entry_code: Option<String>,
     pub pv: i64,
@@ -181,7 +188,28 @@ impl OpenLink {
     }
 
     pub fn parse(ol: &Document) -> Result<Self> {
-        let host = nested(ol, "olu")?;
+        let host = OpenLinkUser::parse(nested(ol, "olu")?)?;
+        let link_type = narrow(int(ol, "lt")?, "lt")?;
+        let (oc, op) = if link_type == 1 {
+            let card = nested(ol, "oc")?;
+            let profile = nested(ol, "op")?;
+            (Some(OpenCard {
+                t: narrow(int(card, "t")?, "t")?,
+                description: text(nested(card, "co")?, "desc")?,
+            }), Some(OpenProfileInfo {
+                description: super::optional_text(profile, "desc")?,
+                tags: match profile.get("tags") {
+                    None | Some(Value::Null) => None,
+                    Some(Value::Array(tags)) => Some(tags.iter().map(|v| match v {
+                        Value::String(s) => Ok(s.clone()),
+                        _ => Err(Error::Malformed("tags")),
+                    }).collect::<Result<_>>()?),
+                    _ => return Err(Error::Malformed("tags")),
+                },
+            }))
+        } else {
+            (None, None)
+        };
         Ok(Self {
             link_id: positive(ol, "li")?,
             otk: narrow(int(ol, "otk")?, "otk")?,
@@ -189,25 +217,24 @@ impl OpenLink {
             invite_url: text(ol, "lu")?,
             cover_url: text(ol, "liu")?,
             lcu: text(ol, "lcu")?,
-            host_pi: text(host, "pi")?,
-            host_fpi: text(host, "fpi")?,
-            host_opi: text(host, "opi")?,
-            host_pv: int(host, "pv")?,
-            host: OpenMember {
-                user_id: positive(host, "userId")?,
-                nickname: text(host, "nn")?,
-                mt: number32(host, "lmt")?,
-                ptp: number32(host, "ptp")?,
-            },
-            host_opt: number32(host, "opt")?,
+            host_pi: host.pi,
+            host_fpi: host.fpi,
+            host_opi: host.opi,
+            host_pv: host.pv,
+            host: host.member,
+            host_opt: host.opt,
             vt: narrow(int(ol, "vt")?, "vt")?,
-            pa: super::flag(ol, "pa")?,
+            pa: super::optional_flag(ol, "pa")?,
             ac: super::flag(ol, "ac")?,
             ex: super::flag(ol, "ex")?,
             ca: int(ol, "ca")?,
-            link_type: narrow(int(ol, "lt")?, "lt")?,
-            description: text(ol, "desc")?,
-            member_limit: narrow(int(ol, "ml")?, "ml")?,
+            link_type,
+            oc,
+            op,
+            description: super::optional_text(ol, "desc")?,
+            member_limit: if link_type == 1 { number32(ol, "ml")? } else {
+                Some(narrow(int(ol, "ml")?, "ml")?)
+            },
             searchable: super::flag(ol, "sc")?,
             entry_code: super::optional_text(ol, "pc")?,
             pv: int(ol, "pv")?,
@@ -278,7 +305,7 @@ impl SetMemTypeReply {
         let named = feed.members.remove(0);
         feed.members = mids.into_iter().zip(mts).map(|(user_id, mt)| {
             let mut member = if user_id == named.user_id { named.clone() }
-                else { OpenMember { user_id, nickname: String::new(), mt: None, ptp: None } };
+                else { OpenMember { user_id, nickname: String::new(), mt: None, ptp: None, pli: None } };
             member.mt = Some(narrow(mt, "mts")?);
             Ok(member)
         }).collect::<Result<_>>()?;
@@ -336,5 +363,230 @@ impl ChatLog {
     pub fn member_event(&self) -> Option<Push> {
         if self.kind != 0 { return None; }
         Push::feed(self).ok().filter(|event| event.member_feed().is_some())
+    }
+}
+
+/// The prefix inserts one space. Preserve any additional whitespace in rest.
+pub fn write_mention(chat: i64, user_id: i64, nickname: &str, rest: &str, msg_id: i32) -> Document {
+    let token = format!("@{nickname}");
+    let message = format!("{token} {rest}");
+    // Count whole occurrences only, so @nick does not also match @nickname.
+    let occurrences = message.match_indices(&token).filter(|(start, _)| {
+        let head = &message[..*start];
+        let tail = &message[start + token.len()..];
+        (head.is_empty() || head.ends_with(char::is_whitespace))
+            && (tail.is_empty() || tail.starts_with(char::is_whitespace))
+    }).count();
+    let at = (1..=occurrences).collect();
+    let mention = super::Mention { at, len: nickname.chars().count(), user_id };
+    let extra = serde_json::json!({"mentions": [mention]}).to_string();
+    super::write_body(chat, &message, msg_id, 1, extra)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(i32)]
+pub enum CommentScope {
+    ThreadOnly = 2,
+    AlsoInRoom = 3,
+}
+
+pub fn write_comment(chat: i64, parent: i64, text: &str, scope: CommentScope, msg_id: i32) -> Document {
+    let mut body = room(chat)
+        .push("extra", Value::String(String::new()))
+        .push("msg", Value::String(text.into()))
+        .push("msgId", Value::Int32(msg_id));
+    if scope == CommentScope::ThreadOnly {
+        body = body.push("noSeen", Value::Bool(true));
+    }
+    body.push("scope", Value::Int32(scope as i32))
+        .push("threadId", Value::Int64(parent))
+        .push("type", Value::Int32(1))
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ChatLogInfo {
+    #[serde(rename = "logId")]
+    pub log_id: i64,
+    #[serde(rename = "type")]
+    pub kind: i32,
+}
+
+pub fn rewrites(chat: i64, link: i32, logs: &[ChatLogInfo]) -> Result<Document> {
+    if !(1..=30).contains(&logs.len()) || logs.iter().any(|log| log.log_id <= 0) {
+        return Err(Error::Malformed("chatLogInfos"));
+    }
+    let json = serde_json::to_string(logs).map_err(|_| Error::Malformed("chatLogInfos"))?;
+    Ok(room(chat).push("chatLogInfos", Value::String(json)).push("linkId", Value::Int32(link)))
+}
+
+/// The feed log and the covered log have different IDs. The observed blind
+/// operation has hidden=false even though the UI covers every listed target.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RewritesReply {
+    pub chat_log: ChatLog,
+    pub cover_type: String,
+    pub hidden: bool,
+    pub chat_log_infos: Vec<ChatLogInfo>,
+    pub log_id: i64,
+}
+
+impl RewritesReply {
+    pub fn parse(doc: &Document) -> Result<Self> {
+        success(doc)?;
+        let log = ChatLog::from_row(doc)?;
+        let Push::Hidden(reply) = Push::feed(&log)? else {
+            return Err(Error::Malformed("REWRITES feed"));
+        };
+        Ok(reply)
+    }
+
+    pub(super) fn from_feed(log: &ChatLog, json: &serde_json::Value) -> Result<Self> {
+        let infos: Vec<ChatLogInfo> = serde::Deserialize::deserialize(&json["chatLogInfos"])
+            .map_err(|_| Error::Malformed("chatLogInfos"))?;
+        let log_id = json["logId"].as_i64().ok_or(Error::Malformed("logId"))?;
+        if !infos.iter().any(|row| row.log_id == log_id)
+            || infos.iter().any(|row| row.log_id <= 0 || row.log_id == log.log_id)
+        {
+            return Err(Error::Malformed("REWRITES targets"));
+        }
+        Ok(Self {
+            chat_log: log.clone(),
+            cover_type: json["coverType"].as_str().ok_or(Error::Malformed("coverType"))?.into(),
+            hidden: json["hidden"].as_bool().ok_or(Error::Malformed("hidden"))?,
+            chat_log_infos: infos,
+            log_id,
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenLinkUser {
+    pub member: OpenMember,
+    pub pi: String,
+    pub fpi: String,
+    pub opi: String,
+    pub opt: Option<i32>,
+    pub pv: i64,
+}
+
+impl OpenLinkUser {
+    pub fn parse(doc: &Document) -> Result<Self> {
+        Ok(Self {
+            member: OpenMember {
+                user_id: positive(doc, "userId")?,
+                nickname: text(doc, "nn")?,
+                mt: number32(doc, "lmt")?,
+                ptp: number32(doc, "ptp")?,
+                pli: optional_int(doc, "pli")?,
+            },
+            pi: text(doc, "pi")?,
+            fpi: text(doc, "fpi")?,
+            opi: text(doc, "opi")?,
+            opt: number32(doc, "opt")?,
+            pv: int(doc, "pv")?,
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SyncLinkProfile {
+    pub chat_id: i64,
+    pub link_id: i64,
+    pub olu: OpenLinkUser,
+    pub direct_chat: Option<Document>,
+}
+
+impl SyncLinkProfile {
+    pub fn parse(doc: &Document) -> Result<Self> {
+        Ok(Self {
+            chat_id: positive(doc, "c")?,
+            link_id: positive(doc, "li")?,
+            olu: OpenLinkUser::parse(nested(doc, "olu")?)?,
+            direct_chat: match doc.get("directChat") {
+                None | Some(Value::Null) => None,
+                _ => Some(nested(doc, "directChat")?.clone()),
+            },
+        })
+    }
+}
+
+pub fn joininfo(link: i32) -> Document {
+    Document::new().push("li", Value::Int32(link))
+}
+
+pub fn joinlink(link: i32, ptp: i32) -> Document {
+    joininfo(link).push("ptp", Value::Int32(ptp))
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct OpenCard {
+    pub t: i32,
+    pub description: String,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct OpenProfileInfo {
+    pub description: Option<String>,
+    pub tags: Option<Vec<String>>,
+}
+
+pub struct JoinInfoReply {
+    pub ol: OpenLink,
+    pub mcnt: Option<i32>,
+    pub rt: i32,
+    pub rc: i64,
+    pub uechk: bool,
+}
+
+impl JoinInfoReply {
+    pub fn parse(doc: &Document) -> Result<Self> {
+        Ok(Self {
+            ol: OpenLink::from_reply(doc)?,
+            mcnt: number32(doc, "mcnt")?,
+            rt: narrow(int(doc, "rt")?, "rt")?,
+            rc: int(doc, "rc")?,
+            uechk: super::flag(doc, "uechk")?,
+        })
+    }
+}
+
+pub struct JoinLinkReply {
+    pub chat_id: i64,
+    pub ol: OpenLink,
+    pub olu: OpenLinkUser,
+    pub chat_room: Document,
+    pub members: Vec<OpenMember>,
+    pub member_watermarks: Vec<(i64, i64)>,
+    pub chat_log: ChatLog,
+}
+
+impl JoinLinkReply {
+    pub fn parse(doc: &Document) -> Result<Self> {
+        let ol = OpenLink::from_reply(doc)?;
+        let chat_id = positive(doc, "c")?;
+        let chat_room = nested(doc, "chatRoom")?;
+        let chat_log = ChatLog::from_row(doc)?;
+        let users = integers(chat_room, "activeMemberIds")?;
+        let marks = integers(chat_room, "watermarks")?;
+        if positive(chat_room, "chatId")? != chat_id || chat_log.chat_id != chat_id
+            || users.len() != marks.len() || users.iter().any(|&id| id <= 0)
+            || marks.iter().any(|&mark| mark < 0)
+            || ol.link_type == 1 && text(chat_room, "type")? != "OD"
+        {
+            return Err(Error::Malformed("JOINLINK identity"));
+        }
+        let Some(Value::Array(rows)) = chat_room.get("members") else {
+            return Err(Error::Malformed("members"));
+        };
+        let members = rows.iter().map(|v| match v {
+            Value::Document(member) => OpenMember::parse(member),
+            _ => Err(Error::Malformed("member")),
+        }).collect::<Result<_>>()?;
+        Ok(Self {
+            chat_id, ol, chat_log, members,
+            olu: OpenLinkUser::parse(nested(doc, "olu")?)?,
+            chat_room: chat_room.clone(),
+            member_watermarks: users.into_iter().zip(marks).collect(),
+        })
     }
 }

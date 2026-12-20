@@ -1,6 +1,6 @@
 //! Room metadata and open-chat identities are scoped to a chat, including on reload.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::SyncState;
 use crate::bson::{Document, Value};
@@ -12,6 +12,7 @@ pub enum ChatKind {
     Direct,
     Multi,
     OpenMulti,
+    OpenDirect,
     Other(String),
 }
 
@@ -22,6 +23,8 @@ pub struct RoomInfo {
     pub opt: Option<i32>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub members: BTreeMap<i64, CachedMember>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub hidden_logs: BTreeSet<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -38,7 +41,7 @@ pub struct CachedMember {
 impl RoomInfo {
     fn user(&mut self, user_id: i64) -> &mut CachedMember {
         self.members.entry(user_id).or_insert_with(|| CachedMember {
-            profile: OpenMember { user_id, nickname: String::new(), mt: None, ptp: None },
+            profile: OpenMember { user_id, nickname: String::new(), mt: None, ptp: None, pli: None },
             active: true,
             last_log_id: 0,
             last_join_id: 0,
@@ -51,7 +54,10 @@ impl RoomInfo {
             profile.nickname = update.nickname;
         }
         profile.mt = update.mt.or(profile.mt);
-        profile.ptp = update.ptp.or(profile.ptp);
+        if update.ptp.is_some() {
+            profile.ptp = update.ptp;
+            profile.pli = update.pli;
+        }
     }
 
     fn ids(&mut self, doc: &Document, key: &str) {
@@ -76,6 +82,7 @@ impl SyncState {
             "DirectChat" | "Direct" => ChatKind::Direct,
             "MultiChat" | "Multi" => ChatKind::Multi,
             "OM" => ChatKind::OpenMulti,
+            "OD" => ChatKind::OpenDirect,
             other => ChatKind::Other(other.into()),
         })
     }
@@ -94,14 +101,66 @@ impl SyncState {
         (!name.is_empty()).then_some(name)
     }
 
-    pub(super) fn is_om(&self, chat: i64) -> bool {
-        self.rooms.get(&chat).and_then(|r| r.kind.as_deref()) == Some("OM")
+    pub fn is_hidden(&self, chat: i64, log: i64) -> bool {
+        self.rooms.get(&chat).is_some_and(|room| room.hidden_logs.contains(&log))
+    }
+
+    pub(super) fn hide(&mut self, feed: &winqt::RewritesReply) {
+        if feed.cover_type == "openchat_blind" {
+            let room = self.rooms.entry(feed.chat_log.chat_id).or_default();
+            room.hidden_logs.extend(feed.chat_log_infos.iter().map(|info| info.log_id));
+        }
+    }
+
+    pub(super) fn is_open_chat(&self, chat: i64) -> bool {
+        self.rooms.get(&chat).is_some_and(|room| match room.kind.as_deref() {
+            Some("OM" | "OD") => true,
+            None => room.link_id.is_some(),
+            _ => false,
+        })
+    }
+
+    // A link alone does not distinguish OD from OM. Keep it until t arrives.
+    pub(super) fn observe_link(&mut self, chat: i64, link: i64) -> Result<()> {
+        let room = self.rooms.entry(chat).or_default();
+        if link <= 0 || room.link_id.is_some_and(|old| old != link)
+            || !matches!(room.kind.as_deref(), None | Some("OM" | "OD"))
+        {
+            return Err(Error::Malformed("open chat link"));
+        }
+        room.link_id = Some(link);
+        Ok(())
+    }
+
+    pub(super) fn profile_change(&mut self, push: &winqt::SyncLinkProfile) -> Result<()> {
+        self.observe_link(push.chat_id, push.link_id)?;
+        let cursor = self.last_log(push.chat_id);
+        let room = self.rooms.entry(push.chat_id).or_default();
+        let cached = room.user(push.olu.member.user_id);
+        cached.last_log_id = cached.last_log_id.max(cursor);
+        // Invalidate an older join's in-flight MEMBER lookup.
+        cached.last_join_id = 0;
+        room.profile(push.olu.member.clone());
+        Ok(())
+    }
+
+    pub(super) fn joined(&mut self, reply: winqt::JoinLinkReply) -> Result<()> {
+        let chat = reply.chat_id;
+        self.room_info(chat, &reply.chat_room)?;
+        self.observe_link(chat, reply.ol.link_id)?;
+        let room = self.rooms.entry(chat).or_default();
+        room.opt = reply.olu.opt.or(room.opt);
+        room.profile(reply.ol.host);
+        room.profile(reply.olu.member);
+        self.advance(chat, reply.chat_log.log_id);
+        self.recent_logs.remember(reply.chat_log);
+        Ok(())
     }
 
     pub(super) fn wire_link(&self, chat: i64) -> Result<Option<i32>> {
-        if !self.is_om(chat) { return Ok(None); }
+        if !self.is_open_chat(chat) { return Ok(None); }
         self.link_id(chat).filter(|&n| n > 0).and_then(|n| i32::try_from(n).ok())
-            .map(Some).ok_or(Error::Malformed("OM li"))
+            .map(Some).ok_or(Error::Malformed("open chat li"))
     }
 
     pub(super) fn receipt(&self, chat: i64, mark: i64) -> Result<Document> {
@@ -123,11 +182,11 @@ impl SyncState {
             if room.kind.as_ref().is_some_and(|old| old != t) {
                 *room = RoomInfo::default();
             }
-            if t != "OM" { room.members.clear(); }
+            if !matches!(t.as_str(), "OM" | "OD") { room.members.clear(); }
             room.kind = Some(t.clone());
         }
         room.link_id = link.or(room.link_id);
-        if room.kind.as_deref() == Some("OM") {
+        if matches!(room.kind.as_deref(), Some("OM" | "OD")) {
             if let Some(token) = optional_int(doc, "o")?.and_then(|n| i32::try_from(n).ok()) {
                 self.room_tokens.insert(chat, token);
             }
@@ -173,7 +232,7 @@ impl SyncState {
     }
 
     pub(super) fn member_reply(&mut self, chat: i64, reply: &Document, joined: Option<(i64, i64)>) -> Result<()> {
-        if !self.is_om(chat) && !(joined.is_some() && self.chat_kind(chat).is_none()) {
+        if !self.is_open_chat(chat) && !(joined.is_some() && self.chat_kind(chat).is_none()) {
             return Ok(());
         }
         if optional_int(reply, "chatId")? != Some(chat) {
@@ -204,7 +263,10 @@ impl SyncState {
                 // A newer push can arrive while the lookup is pending.
                 member.nickname.clear();
                 member.mt = old.profile.mt.or(member.mt);
-                member.ptp = old.profile.ptp.or(member.ptp);
+                if old.profile.ptp.is_some() {
+                    member.ptp = old.profile.ptp;
+                    member.pli = old.profile.pli;
+                }
             }
             room.profile(member);
         }
@@ -212,7 +274,7 @@ impl SyncState {
     }
 
     pub(super) fn author(&mut self, chat: i64, user: i64, log: i64, name: Option<&str>) {
-        if user <= 0 || !self.is_om(chat) { return; }
+        if user <= 0 || !self.is_open_chat(chat) { return; }
         let cached = self.rooms.entry(chat).or_default().user(user);
         if log > cached.last_log_id {
             if let Some(name) = name.filter(|s| !s.is_empty()) {
@@ -235,7 +297,7 @@ impl SyncState {
         let log = feed.chat_log.log_id;
         // NEWMEM can precede room metadata. Keep its IDs local to this chat
         // without inferring a room type or link from a membership feed.
-        if !matches!(self.chat_kind(chat), None | Some(ChatKind::OpenMulti)) { return vec![]; }
+        if !matches!(self.chat_kind(chat), None | Some(ChatKind::OpenMulti | ChatKind::OpenDirect)) { return vec![]; }
         let room = self.rooms.entry(chat).or_default();
         let mut lookups = Vec::new();
         for member in &feed.members {
@@ -248,6 +310,7 @@ impl SyncState {
                 if !history || cached.last_log_id != 0 {
                     cached.profile.mt = None;
                     cached.profile.ptp = None;
+                    cached.profile.pli = None;
                 }
             }
             if leaving { cached.profile.mt = None; }
@@ -258,11 +321,12 @@ impl SyncState {
         lookups
     }
 
-    pub(super) fn history_member(&mut self, log: &ChatLog) {
-        if log.kind == 0 && self.is_om(log.chat_id) {
-            if let Some(event) = log.member_event() {
-                self.membership(&event, true);
-            }
+    pub(super) fn history_feed(&mut self, log: &ChatLog) {
+        if log.kind != 0 { return; }
+        match Push::feed(log) {
+            Ok(Push::Hidden(feed)) => self.hide(&feed),
+            Ok(event) if self.is_open_chat(log.chat_id) => { self.membership(&event, true); }
+            _ => (),
         }
     }
 }

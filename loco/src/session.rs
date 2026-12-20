@@ -189,7 +189,7 @@ fn check_reply(packet: &Packet, method: &str) -> Result<()> {
 
 struct OpenRoom {
     started: Instant,
-    // Send-only opens keep the observed ACTION sequence until explicitly opened.
+    // Send-only opens do not start periodic history checks.
     last_tick: Option<u64>,
     // Initial own watermark, then the last SYNCMSG max, independent of NOTIREAD.
     cur: i64,
@@ -442,13 +442,16 @@ impl<S: TimedStream> Session<S> {
         if reply.chat_logs.iter().any(|log| log.chat_id != chat) {
             return Err(Error::Malformed("SYNCMSG chatId"));
         }
+        if let Some(link) = reply.link_id.filter(|&id| id > 0) {
+            self.state.observe_link(chat, link)?;
+        }
         let mut edits = Vec::new();
         for log in reply.chat_logs {
             self.state.advance(chat, log.log_id);
             if let Some(feed) = log.feed().filter(|f| f.feed_type == 25) {
                 edits.push(feed);
             }
-            self.state.history_member(&log);
+            self.state.history_feed(&log);
             self.state.recent_logs.remember(log);
         }
         for feed in edits {
@@ -579,7 +582,15 @@ impl<S: TimedStream> Session<S> {
                     self.state.bots.insert(*chat_id, BotList { revision: *revision, bots: bots.clone() });
                 }
             }
-            Push::Reactions { chat_id, log_id, revision, reactions, mine } => {
+            Push::SyncLinkPf(profile) => self.state.profile_change(profile)?,
+            Push::Hidden(feed) => {
+                self.state.hide(feed);
+                if packet.header.method == "REWRITES" {
+                    self.state.advance(feed.chat_log.chat_id, feed.chat_log.log_id);
+                    self.state.recent_logs.remember(feed.chat_log.clone());
+                }
+            }
+            Push::Reactions { chat_id, log_id, revision, reactions, mine, .. } => {
                 if self.state.recent_logs.get(*chat_id, *log_id).is_some() {
                     self.state.recent_logs.update_reactions(*chat_id, *log_id, ReactionState {
                         revision: *revision,
@@ -590,14 +601,19 @@ impl<S: TimedStream> Session<S> {
             }
             Push::Msg(msg) => {
                 if let Some(link) = msg.link_id.filter(|&id| id > 0) {
-                    let room = self.state.rooms.entry(msg.chat_id).or_default();
-                    room.kind.get_or_insert_with(|| "OM".into());
-                    room.link_id = Some(link);
+                    self.state.observe_link(msg.chat_id, link)?;
                 }
-                if let Some(event) = msg.chat_log.member_event() {
-                    self.state.membership(&event, false);
-                    self.queued.push_back(event);
-                } else if msg.chat_log.kind != 0 {
+                if msg.chat_log.kind == 0 {
+                    if let Ok(event) = Push::feed(&msg.chat_log) {
+                        if let Push::Hidden(feed) = &event {
+                            self.state.hide(feed);
+                            self.queued.push_back(event);
+                        } else if event.member_feed().is_some() {
+                            self.state.membership(&event, false);
+                            self.queued.push_back(event);
+                        }
+                    }
+                } else {
                     self.state.author(msg.chat_id, msg.chat_log.author_id, msg.log_id, msg.author_nickname.as_deref());
                 }
                 self.state.advance(msg.chat_id, msg.log_id);
@@ -608,7 +624,7 @@ impl<S: TimedStream> Session<S> {
                     }
                     return Ok(());
                 }
-                if self.auto_read && self.opened.contains_key(&msg.chat_id) {
+                if self.auto_read && msg.chat_log.scope != 2 && self.opened.contains_key(&msg.chat_id) {
                     // Do not recursively wait here: another reply can arrive first.
                     self.control(Control::Read { chat: msg.chat_id, watermark: msg.log_id })?;
                 }
@@ -756,6 +772,15 @@ impl<S: TimedStream> Session<S> {
             "CREATELINK" | "CREATE" | "LCHATLIST" | "CHATINFO" | "LOGINLIST" => {
                 self.state.room_list(&Document::decode(&packet.body)?)?;
             }
+            "JOINLINK" => {
+                let reply = winqt::JoinLinkReply::parse(&Document::decode(&packet.body)?)?;
+                if Some(reply.ol.link_id) != winqt::optional_int(&body, "li")?
+                    || reply.olu.member.user_id != self.user_id
+                {
+                    return Err(Error::Malformed("JOINLINK identity"));
+                }
+                self.state.joined(reply)?;
+            }
             "KICKMEM" | "SETMEMTYPE" => {
                 let reply = Document::decode(&packet.body)?;
                 let chat = winqt::optional_int(&body, "c")?.ok_or(Error::Malformed("c"))?;
@@ -861,13 +886,16 @@ impl<S: TimedStream> Session<S> {
         if !self.opened.contains_key(&chat) {
             let started = (self.room_clock)();
             let token = self.state.room_tokens.get(&chat).copied().unwrap_or_default();
-            let request = if self.state.is_om(chat) {
+            let request = if self.state.is_open_chat(chat) {
                 let opt = self.state.rooms[&chat].opt.unwrap_or(token);
                 winqt::chatonroom_open(chat, opt, token)
             } else {
                 winqt::chatonroom(chat, token)
             };
+            let previous = self.state.read_position(chat);
             let (_, cur) = self.room_request(request)?;
+            // OD starts its first history request at zero despite a nonzero own w.
+            let cur = if self.chat_kind(chat) == Some(ChatKind::OpenDirect) { previous } else { cur };
             self.opened.insert(chat, OpenRoom { started, last_tick: None, cur });
             if let Err(e) = self.mark_read(chat, self.state.last_log(chat)) {
                 self.close_room(chat);
@@ -881,7 +909,7 @@ impl<S: TimedStream> Session<S> {
     pub fn open_room(&mut self, chat_id: i64) -> Result<()> {
         self.enter_room(chat_id)?;
         // Neither OM open in winqt_openchat was followed by SYNCMSG.
-        if self.state.is_om(chat_id) { return Ok(()); }
+        if self.chat_kind(chat_id) == Some(ChatKind::OpenMulti) { return Ok(()); }
         let Some(room) = self.opened.get(&chat_id) else { return Ok(()) };
         if room.last_tick.is_some() {
             return Ok(());
@@ -902,6 +930,44 @@ impl<S: TimedStream> Session<S> {
     /// Stop automatic receipts and synchronization without sending a packet.
     pub fn close_room(&mut self, chat_id: i64) {
         self.opened.remove(&chat_id);
+    }
+
+    /// Announce one typing interval. Call again while composing a longer message.
+    pub fn typing(&mut self, chat_id: i64) -> Result<()> {
+        let body = match self.state.wire_link(chat_id)? {
+            Some(link) => winqt::action_open(chat_id, link),
+            None => winqt::action(chat_id, 1),
+        };
+        self.send_request("ACTION", body)?;
+        Ok(())
+    }
+
+    pub fn send_mention(&mut self, chat_id: i64, user_id: i64, nickname: &str, rest: &str) -> Result<WriteReply> {
+        if user_id <= 0 || nickname.trim().is_empty() {
+            return Err(Error::Malformed("mention"));
+        }
+        let delay = self.delays.typing_time(&format!("@{nickname} {rest}"));
+        self.send_message(chat_id, delay, |id| winqt::write_mention(chat_id, user_id, nickname, rest, id))
+    }
+
+    /// A comment uses a thread parent, independently of type-26 quoted replies.
+    pub fn send_comment(
+        &mut self, chat_id: i64, parent: i64, text: &str, scope: winqt::CommentScope,
+    ) -> Result<WriteReply> {
+        self.active()?;
+        winqt::validate_text(text)?;
+        if parent <= 0 { return Err(Error::Malformed("threadId")); }
+        self.state.recent_logs.check_source(chat_id, parent)?;
+        self.writes.check(Instant::now())?;
+        self.enter_room(chat_id)?;
+        self.pace(Instant::now(), self.delays.typing_time(text))?;
+        self.state.recent_logs.check_source(chat_id, parent)?;
+        let id = self.state.msg_id_counter.get_or_insert_default().peek();
+        let (_, reply) = self.write_request(winqt::write_comment(chat_id, parent, text, scope, id))?;
+        if scope == winqt::CommentScope::AlsoInRoom {
+            self.mark_read(chat_id, reply.log_id)?;
+        }
+        Ok(reply)
     }
 
     pub fn send_text(&mut self, chat_id: i64, text: &str) -> Result<WriteReply> {
@@ -973,11 +1039,8 @@ impl<S: TimedStream> Session<S> {
         self.active()?;
         self.writes.check(Instant::now())?;
         self.enter_room(chat_id)?;
-        let action = match self.state.wire_link(chat_id)? {
-            Some(link) => winqt::action_open(chat_id, link),
-            None => winqt::action(chat_id, 1),
-        };
-        self.send_request("ACTION", action)?;
+        // Simulate a short typing session. WRITE itself does not require ACTION.
+        self.typing(chat_id)?;
         self.pace(Instant::now(), delay)?;
         let id = self.state.msg_id_counter.get_or_insert_default().peek();
         let (_, reply) = self.write_request(build(id))?;

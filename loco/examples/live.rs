@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use loco::bson::Value;
 use loco::profile::WIN_QT;
 use loco::session::{Session, SessionConfig, SyncState};
-use loco::winqt::{display_text, display_url, validate_text, CallKind, EmoticonKind, EmoticonSpec, Push};
+use loco::winqt::{display_text, display_url, validate_text, CallKind, EmoticonSpec, Push};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -146,11 +146,16 @@ fn run(session: &mut Session, mode: Mode, path: &Path, user: i64) -> Result<()> 
                 if msg.push_alert == Some(false) {
                     print!("(no alert) ");
                 }
+                if let Some(parent) = msg.chat_log.thread_id {
+                    print!("[comment→{parent}] ");
+                }
                 if msg.chat_log.is_bot_message() {
                     print!("[bot msg] ");
                 }
                 let shared = if msg.chat_log.is_forwarded() { "[shared] " } else { "" };
-                if msg.chat_log.kind == 51 {
+                if session.sync_state().is_hidden(msg.chat_id, msg.log_id) {
+                    println!("(관리자가 가린 메시지)");
+                } else if msg.chat_log.kind == 51 {
                     // Even malformed or unknown events must never print the raw JSON.
                     let notice = match msg.chat_log.call_event().map(|event| event.kind) {
                         Some(CallKind::Invite) => "invite",
@@ -167,19 +172,6 @@ fn run(session: &mut Session, mode: Mode, path: &Path, user: i64) -> Result<()> 
                         "{shared}MSG chat_id={} reply to {}: {}",
                         msg.chat_id, reply.src_log_id, display_text(&msg.chat_log.message).escape_debug()
                     );
-                } else if let Some(icon) = msg.chat_log.emoticon() {
-                    let size = if icon.kind == Some(EmoticonKind::Large) {
-                        let dimension = |n: Option<u32>| n.map_or_else(|| "?".into(), |v| v.to_string());
-                        format!(" size={}x{}", dimension(icon.width), dimension(icon.height))
-                    } else {
-                        String::new()
-                    };
-                    println!(
-                        "{shared}EMOTICON chat_id={} path={}{size} text={}",
-                        msg.chat_id,
-                        display_text(&icon.path).escape_debug(),
-                        display_text(&msg.chat_log.message).escape_debug()
-                    );
                 } else {
                     println!(
                         "{shared}MSG chat_id={} author_id={} type={} message={:?}",
@@ -187,7 +179,20 @@ fn run(session: &mut Session, mode: Mode, path: &Path, user: i64) -> Result<()> 
                     );
                 }
             }
-            Some(Push::Reactions { chat_id, log_id, revision, reactions, mine }) => {
+            Some(Push::Hidden(feed)) => {
+                for info in feed.chat_log_infos {
+                    if session.sync_state().is_hidden(feed.chat_log.chat_id, info.log_id) {
+                        println!("MSG chat_id={} log_id={} (관리자가 가린 메시지)",
+                            feed.chat_log.chat_id, info.log_id);
+                    }
+                }
+            }
+            Some(Push::SyncLinkPf(profile)) => {
+                let user = profile.olu.member;
+                println!("[profile] chat_id={} {} ({})", profile.chat_id,
+                    display_text(&user.nickname).escape_debug(), user.user_id);
+            }
+            Some(Push::Reactions { chat_id, log_id, revision, reactions, mine, .. }) => {
                 let labels = reactions.iter().map(|rx| {
                     let label = display_text(rx.alt.as_deref().unwrap_or(&rx.item));
                     format!("{} ×{}", label.escape_debug(), rx.count)
@@ -218,7 +223,9 @@ fn run(session: &mut Session, mode: Mode, path: &Path, user: i64) -> Result<()> 
             }
             Some(Push::SyncModMsg(edit)) => {
                 let log = edit.modified_chat_log;
-                if edit.feed.feed_type == 25 && log.kind != 51 {
+                if session.sync_state().is_hidden(log.chat_id, log.log_id) {
+                    println!("(관리자가 가린 메시지)");
+                } else if edit.feed.feed_type == 25 && log.kind != 51 {
                     println!("[edited r{}] {}", log.revision, display_text(&log.message).escape_debug());
                 }
             }

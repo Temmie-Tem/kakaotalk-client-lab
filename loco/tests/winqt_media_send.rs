@@ -155,7 +155,7 @@ fn four_reaction_pushes_preserve_null_and_empty_selections() {
         };
         let mine = own.then(|| if removed { vec![] } else { vec![MyReaction { kind: 2, item: item.into() }] });
         assert_eq!(Push::from_packet(&packet(i)).unwrap(), Push::Reactions {
-            chat_id: CHAT, log_id, revision, reactions, mine,
+            chat_id: CHAT, link_id: None, log_id, revision, reactions, mine,
         });
     }
 }

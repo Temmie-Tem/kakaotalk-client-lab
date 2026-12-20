@@ -123,6 +123,8 @@ fn all_server_replies_and_pushes_match() {
                     msg_id: 314_470_844,
                     revision: 0,
                     scope: 1,
+                    thread_id: None,
+                    supplement: None,
                     referer: 0,
                 };
                 let Some(Value::Document(inner)) = doc.get("chatLog") else {

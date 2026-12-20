@@ -328,7 +328,7 @@ impl SyncState {
                 if let Some(feed) = log.feed().filter(|f| f.feed_type == 25) {
                     edits.push((log.chat_id, feed));
                 }
-                self.history_member(&log);
+                self.history_feed(&log);
                 self.recent_logs.remember(log);
             }
         }

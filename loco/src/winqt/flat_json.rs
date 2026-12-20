@@ -1,4 +1,4 @@
-//! LOCO attachment JSON. Standalone stickers remain flat, replies and calls allow bounded nesting.
+//! LOCO attachment JSON. Standalone stickers allow a kid array, replies and calls allow bounded nesting.
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -34,6 +34,7 @@ pub(super) enum JsonValue<'a> {
     Null,
     Object(Fields<'a>),
     Array,
+    Kids(Vec<i64>),
 }
 
 pub(super) struct Fields<'a>(BTreeMap<String, JsonValue<'a>>);
@@ -69,7 +70,7 @@ pub(super) fn nested_object(input: &str) -> Result<Fields<'_>> {
 fn parse(input: &str, depth: usize) -> Result<Fields<'_>> {
     let mut reader = Reader(input);
     reader.space();
-    let fields = reader.object(depth)?;
+    let fields = reader.object(depth, depth == 0)?;
     reader.space();
     if !reader.0.is_empty() {
         return Err(INVALID);
@@ -80,7 +81,7 @@ fn parse(input: &str, depth: usize) -> Result<Fields<'_>> {
 struct Reader<'a>(&'a str);
 
 impl<'a> Reader<'a> {
-    fn object(&mut self, depth: usize) -> Result<Fields<'a>> {
+    fn object(&mut self, depth: usize, sticker: bool) -> Result<Fields<'a>> {
         let mut fields = BTreeMap::new();
         self.require('{')?;
         self.space();
@@ -90,7 +91,15 @@ impl<'a> Reader<'a> {
                 self.space();
                 self.require(':')?;
                 self.space();
-                if fields.insert(key, self.value(depth)?).is_some() {
+                let value = if sticker && key == "kid" && self.0.starts_with('[') {
+                    let mut ids = serde_json::Deserializer::from_str(self.0).into_iter::<Vec<i64>>();
+                    let kids = ids.next().ok_or(INVALID)?.map_err(|_| INVALID)?;
+                    self.0 = &self.0[ids.byte_offset()..];
+                    JsonValue::Kids(kids)
+                } else {
+                    self.value(depth)?
+                };
+                if fields.insert(key, value).is_some() {
                     return Err(Error::Malformed("duplicate attachment JSON key"));
                 }
                 self.space();
@@ -225,7 +234,7 @@ impl<'a> Reader<'a> {
             Some('"') => Ok(JsonValue::Text(self.string()?)),
             Some('-' | '0'..='9') => Ok(JsonValue::Number(self.number()?)),
             Some('[' | '{') if depth == 0 => Err(Error::Malformed("nested attachment JSON")),
-            Some('{') => self.object(depth - 1).map(JsonValue::Object),
+            Some('{') => self.object(depth - 1, false).map(JsonValue::Object),
             Some('[') => self.array(depth - 1).map(|_| JsonValue::Array),
             _ => {
                 for (token, value) in [

@@ -16,7 +16,7 @@ mod reply;
 pub mod token;
 
 pub use attachment::{
-    display_text, display_url, Attachment, Layout, MiniEmoji, MiniEmojis, MultiPhoto, Photo,
+    display_text, display_url, Attachment, Layout, Mention, MiniEmoji, MiniEmojis, MultiPhoto, Photo,
     Poll, Profile, Rendition, Resource,
 };
 pub use call::{CallEvent, CallKind};
@@ -158,6 +158,7 @@ pub fn notiread(chat_id: i64, watermark: i64) -> Document {
         .push("watermark", Value::Int64(watermark))
 }
 
+/// ACTION type 1 announces typing independently of WRITE.
 pub fn action(chat_id: i64, kind: i32) -> Document {
     room(chat_id).push("type", Value::Int32(kind))
 }
@@ -252,6 +253,10 @@ pub struct ChatLog {
     pub msg_id: i64,
     pub revision: i32,
     pub scope: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supplement: Option<String>,
     #[serde(default)]
     pub referer: i32,
 }
@@ -273,6 +278,7 @@ impl std::fmt::Debug for ChatLog {
             .field("msg_id", &self.msg_id)
             .field("revision", &self.revision)
             .field("scope", &self.scope)
+            .field("thread_id", &self.thread_id)
             .finish()
     }
 }
@@ -305,6 +311,16 @@ impl ChatLog {
             Ok(id)
         };
         let number = |key| optional_int(doc, key).map(Option::unwrap_or_default);
+        let supplement = optional_text(doc, "supplement")?;
+        // Keep the original JSON. Prefer the BSON fields when both forms exist.
+        let mut scope = number32(doc, "scope")?;
+        let mut thread_id = optional_int(doc, "threadId")?;
+        if let Some(raw) = &supplement {
+            if let Ok(fields) = flat_json::nested_object(raw) {
+                scope = scope.or_else(|| fields.number("scope"));
+                thread_id = thread_id.or_else(|| fields.number("threadId"));
+            }
+        }
         let mut log = Self {
             log_id: identity("logId", log)?,
             chat_id: identity("chatId", chat)?,
@@ -317,7 +333,9 @@ impl ChatLog {
             msg_id: number("msgId")?,
             revision: narrow(number("revision")?, "revision")?,
             referer: narrow(number("referer")?, "referer")?,
-            scope: narrow(number("scope")?, "scope")?,
+            scope: scope.unwrap_or_default(),
+            thread_id,
+            supplement,
         };
         if log.is_deleted() {
             log.mark_deleted();
@@ -386,6 +404,12 @@ impl WriteReply {
                 {
                     return Err(Error::Malformed("WRITE chatLog identity"));
                 }
+                if log.scope == 0 && inner.get("scope").is_none() {
+                    log.scope = number32(request, "scope")?.unwrap_or_default();
+                }
+                if log.thread_id.is_none() && inner.get("threadId").is_none() {
+                    log.thread_id = optional_int(request, "threadId")?;
+                }
                 if inner.get("message").is_none() {
                     log.message = text(request, "msg")?;
                 }
@@ -406,7 +430,9 @@ impl WriteReply {
                 msg_id: self.msg_id,
                 revision: 0,
                 referer: 0,
-                scope: narrow(optional_int(request, "scope")?.unwrap_or_default(), "scope")?,
+                scope: number32(request, "scope")?.unwrap_or_default(),
+                thread_id: optional_int(request, "threadId")?,
+                supplement: optional_text(request, "supplement")?,
             },
         };
         if log.author_id == 0 {
@@ -486,8 +512,11 @@ pub enum Push {
     MemberLeft(MemberFeed),
     MemberKicked(MemberFeed),
     MemberTypeChanged(MemberFeed),
+    SyncLinkPf(SyncLinkProfile),
+    Hidden(RewritesReply),
     Reactions {
         chat_id: i64,
+        link_id: Option<i64>,
         log_id: i64,
         revision: i64,
         reactions: Vec<Reaction>,
@@ -504,6 +533,8 @@ pub enum Push {
 impl Push {
     pub fn parse(method: &str, body: Document) -> Result<Self> {
         Ok(match method {
+            "SYNCLINKPF" => Self::SyncLinkPf(SyncLinkProfile::parse(&body)?),
+            "REWRITES" => Self::Hidden(RewritesReply::parse(&body)?),
             "CHGLOGMETA" if optional_int(&body, "type")? == Some(2) => Self::reactions(&body)?,
             "CHGMETA" => {
                 if let Some(Value::Document(meta)) = body.get("meta") {

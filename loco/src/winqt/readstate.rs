@@ -7,7 +7,7 @@ use crate::{Error, Result};
 pub fn syncmsg(chat_id: i64, cnt: i32, cur: i64, max: i64) -> Document {
     room(chat_id)
         .push("cnt", Value::Int32(cnt))
-        .push("cur", Value::Int64(cur))
+        .push("cur", if cur == 0 { Value::Int32(0) } else { Value::Int64(cur) })
         .push("max", Value::Int64(max))
 }
 
@@ -81,6 +81,7 @@ impl ChatOnRoomReply {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SyncMsgReply {
     pub is_ok: bool,
+    pub link_id: Option<i64>,
     pub chat_logs: Vec<ChatLog>,
     pub last_token_id: Option<i64>,
     pub status: i32,
@@ -110,6 +111,7 @@ impl SyncMsgReply {
         }
         Ok(Self {
             is_ok: *is_ok,
+            link_id: optional_int(doc, "li")?,
             chat_logs,
             last_token_id: optional_int(doc, "lastTokenId")?,
             status,

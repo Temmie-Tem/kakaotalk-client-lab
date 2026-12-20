@@ -235,7 +235,7 @@
 
 [관찰] WRITE 요청의 `msgId`는 양의 10자리 i32였다. 응답은 같은 수를 i64로 돌려줬다. 발신 전 NOTIREAD의 `watermark`는 WRITE 응답의 `prevId`와, 발신 직후 NOTIREAD의 `watermark`는 응답의 새 `logId`와 같았다.
 
-[추정] 발신 번호 규칙은 10.5절에 정리했다. 이 한 사례로 ACTION이나 읽음 통지가 발신의 필수 조건인지는 판단할 수 없다. WRITE 응답이 없으면 전달 여부가 불확실하다.
+[추정] 발신 번호 규칙은 10.5절에 정리했다. ACTION은 입력 중 표시다(§24.1). 읽음 통지가 발신에 필요한지는 미확인이다. WRITE 응답이 없으면 전달 여부가 불확실하다.
 
 ### 10.3 수신과 서버 푸시
 
@@ -250,7 +250,7 @@
 
 [관찰] MSG 바깥과 `chatLog` 안의 `chatId`와 `logId`는 각각 일치했다. 푸시의 패킷 번호는 크고 비연속적이었다. 벡터의 `push`는 프레임별 분류 정보이며 22바이트 헤더에는 별도의 푸시 비트가 관찰되지 않았다. 이 표본의 SYNCMSG(18)는 타임라인에만 있다. 10.4절의 별도 표본에는 요청·응답 원문이 있다.
 
-[추정] DECUNREAD의 `userId`로 읽은 사람을 구분한다. ACTION과 SYNCACTION의 `type = 1`은 각각 입력 중 상태의 발신과 수신으로 해석한다. 요청 응답을 기다리는 동안 다른 번호로 도착한 푸시는 순서대로 보관하고 메서드 이름으로 종류를 구분한다.
+[추정] DECUNREAD의 `userId`로 읽은 사람을 구분한다. 요청 응답을 기다리는 동안 다른 번호로 도착한 푸시는 순서대로 보관하고 메서드 이름으로 종류를 구분한다.
 
 ### 10.4 방 열기, 자동 읽음과 발신 제한
 
@@ -260,7 +260,7 @@
 
 [관찰] 메모에 따르면 CHATONROOM의 `token`은 첫 요청에서 i32 0이고 다음부터 같은 방의 이전 응답 `o`값이다. 36개 프레임에는 재진입 한 번만 들어 있다. 요청의 `token`은 i32 1797759836, 응답의 `o`는 같은 값의 i64였다. 응답 키 순서는 `c, u, ca, l, t, o, jsi, mr, sui, a, w, f, i, ti, status`였다. `l`은 최신 로그 ID이고 `a[i]`는 회원 ID, `w[i]`는 그 회원의 읽음 위치다.
 
-[관찰] SYNCMSG의 BSON 키 순서와 정수 폭은 `chatId` i64 → `cnt` i32 → `cur` i64 → `max` i64다. `max`는 최신 로그 ID이고 `cnt`는 `cur < logId ≤ max`인 로컬 보유 로그 수다. 두 응답 모두 `isOK` 불리언 true, `chatLogs` null, `lastTokenId` i64, `status` i32 0이었다.
+[관찰] 이 일반 1:1 표본에서 SYNCMSG의 BSON 키 순서와 정수 폭은 `chatId` i64 → `cnt` i32 → `cur` i64 → `max` i64다. `max`는 최신 로그 ID이고 `cnt`는 `cur < logId ≤ max`인 로컬 보유 로그 수다. 두 응답 모두 `isOK` 불리언 true, `chatLogs` null, `lastTokenId` i64, `status` i32 0이었다.
 
 | 근거 | 요청 | `cur` | `max` | `cnt` |
 |---|---|---|---|---|
@@ -279,7 +279,7 @@
 
 [추정] SYNCMSG가 배열을 돌려주면 같은 방의 로그를 8.3절의 캐시에 합친다. 캐시에서 빠진 로그는 `cnt`에 포함하지 않는다. 단일 스레드에서 놓친 주기는 한 번으로 합치고 다음 기준 시각은 유지한다. Windows의 `isOK=false` 처리와 누락 이력의 후속 조회 방식은 미확인이다.
 
-[추정] 텍스트를 발신할 때마다 ACTION(1), 입력 대기, WRITE 한 번, 성공 응답의 새 로그 ID에 대한 NOTIREAD 순서를 적용한다. 대기는 유니코드 스칼라 한 개당 120 ms를 계산해 1~6초로 제한한다. 관찰한 4.7초를 재현하는 공식 계산식은 아니다. 읽음 통지가 실패해도 이미 확인한 WRITE 위치는 유지한다.
+[추정] 일반 텍스트 발신은 짧은 입력을 가정해 ACTION(1) 한 번과 입력 대기 후 WRITE를 보내고, 성공 응답의 새 로그 ID로 NOTIREAD를 보낸다. 대기는 유니코드 스칼라 한 개당 120 ms를 계산해 1~6초로 제한한다. 관찰한 4.7초를 재현하는 공식 계산식은 아니다. 읽음 통지가 실패해도 이미 확인한 WRITE 위치는 유지한다.
 
 [추정] 열린 방의 MSG는 수신 처리 시 바로 해당 로그 ID로 NOTIREAD를 보낸다. 다른 응답을 기다리거나 입력 대기 중에도 처리한다. 수신 자동 읽음을 끄면 MSG에 따른 통지만 생략한다. 닫힌 방의 MSG도 위치와 캐시를 갱신한다. 닫힌 방에 대한 NOTIREAD와 SYNCMSG는 명시적 요청도 전송 전에 거절한다. 단일 스레드 호출자가 수신 처리를 멈춘 시간까지 포함해 0.1초 이내를 보장할 수는 없다.
 
@@ -345,9 +345,11 @@
 
 [관찰] 벡터의 메모에는 친구 추가 환영 이모티콘도 12번으로 관찰됐고 첨부에 `welcome`이 더 있었다고 적혀 있다. 이 환영 메시지의 원문 프레임은 없다.
 
-[추정] 12번은 정적 또는 구형(`Static`), 20번은 애니메이션(`Animated`)으로 해석한다. 25번은 관찰한 대형 이모티콘(`Large`)으로 분류한다. 20번과 25번에 모두 WebP가 있어 종류는 BSON `chatLog.type`으로 구분한다. 첨부만 파싱하면 종류를 비워 둔다. `xconVersion`의 의미와 다른 허용값은 미확인이다.
+[관찰] 오픈채팅에서 12번은 정지 PNG, 20번은 선택 문구와 `kid` 배열이 있는 WebP, 25번은 `width,height,xconVersion=1,kid`가 있는 애니메이션 WebP다. 20번과 25번 표본에는 `emoticonItemPath`가 없었다(`winqt_openchat2.json` notes.emoticons, 12번 MSG는 `winqt_openchat.json`).
 
-[추정] 첨부에서 필수인 값은 비어 있지 않은 문자열 `path` 하나로 정했다. 너비와 높이는 각각 부호 없는 32비트 범위의 JSON 정수 또는 십진 숫자 문자열로 읽는다. 숫자가 아닌 문자열, 음수, 소수, 범위를 넘는 값은 해당 필드만 `None`으로 둔다. `xconVersion`은 부호 있는 64비트 JSON 정수만 읽고 없거나 잘못된 경우 `None`으로 둔다. 이 선택 필드가 잘못돼도 경로와 동반 문구를 유지한다. 중첩 객체·배열, 중복 키, 잘못된 이스케이프가 있는 첨부는 거부한다.
+[추정] 20번과 25번에 모두 WebP가 있어 종류는 BSON `chatLog.type`으로 구분한다. 첨부만 파싱하면 종류를 비워 둔다. `xconVersion`의 의미와 다른 허용값은 미확인이다.
+
+[추정] 첨부에서 필수인 값은 비어 있지 않은 문자열 `path` 하나로 정했다. 너비와 높이는 각각 부호 없는 32비트 범위의 JSON 정수 또는 십진 숫자 문자열로 읽는다. 숫자가 아닌 문자열, 음수, 소수, 범위를 넘는 값은 해당 필드만 `None`으로 둔다. `xconVersion`은 부호 있는 64비트 JSON 정수만 읽고 없거나 잘못된 경우 `None`으로 둔다. 이 선택 필드가 잘못돼도 경로와 동반 문구를 유지한다. 단독 이모티콘에서는 정수 배열 `kid` 외의 중첩 객체·배열, 중복 키, 잘못된 이스케이프를 거부한다.
 
 ### 11.3 이미지와 썸네일 주소
 
@@ -547,15 +549,15 @@
 
 [관찰] 그룹 생성 CREATELINK(`lt=2`)의 응답은 `ol.li`(링크 ID, i64), `ol.lu`(초대 주소), `ol.olu`(방장), `chatRoom.chatId`, `chatRoom.type="OM"`을 담았다. MCHATLOGS(`sinces=[0]`)로 방장의 입장 공지를 받은 뒤 CHATONROOM을 보냈다. UPDATELINK는 참여 코드 `pc`를 포함한 설정 전체를 보내고 갱신된 `ol`을 받았다(`winqt_openchat.json` notes.create, notes.update).
 
-[관찰] 방장은 실제 계정 ID로, 상대는 실제 9자리 ID와 다른 19자리 오픈채팅 `userId`로 나타났다. 상대가 퇴장 후 다른 프로필로 재입장해도 ID는 같았다. 과거 공지도 현재 닉네임으로 표시됐다(`winqt_openchat.json` notes.open_user_id, notes.display).
+[관찰] 오픈채팅 `userId`는 (계정, 링크)별이다. 같은 상대가 그룹과 1:1에서 서로 다른 ID로 보였다. 한 링크에서는 퇴장·재입장, 내보내기·해제, 프로필 변경 후에도 ID가 유지됐다. PC 본인은 실제 ID로 보였고 과거 공지에도 현재 닉네임이 표시됐다(`winqt_openchat2.json` notes.open_id_scope, `winqt_openchat.json` notes.display).
 
-[관찰] `ptp`는 1 카카오톡 프로필, 2 오픈프로필이다. `mt`는 1 방장(`olu.lmt=1`), 2 일반 멤버, 4 부방장이다. 퇴장 후 재입장하면 부방장 권한이 사라졌다(`winqt_openchat.json` notes.profile_type, notes.member_type).
+[관찰] `ptp`는 1 카카오톡 프로필, 2 방 전용 닉네임, 16 재사용 가능한 오픈프로필이다. 16의 MEMBER·`olu`에 프로필 자체의 링크 ID `pli`가 올 수 있다(`winqt_openchat2.json` notes.ptp). `mt`는 1 방장(`olu.lmt=1`), 2 일반 멤버, 4 부방장이다. 퇴장 후 재입장하면 부방장 권한이 사라졌다(`winqt_openchat.json` notes.member_type).
 
 | 동작 | [관찰] 요청·응답과 푸시 | 근거 |
 |---|---|---|
 | 방 열기 | CHATONROOM은 `chatId:i64, opt:i32, token:i32` 순서다. 응답은 `t="OM"`이며 두 요청에서 `opt=token=o`였다. 설정 변경 후 `otk`만 달라졌다. | `winqt_openchat.json` notes.create, notes.update, 패킷 30·51 |
 | 입장·퇴장 | NEWMEM의 `chatLog.type=0`, JSON `feedType=4`의 `members[]`에 `userId,nickName`이 왔다. 직후 MEMBER의 `memberIds`에 i64 ID를 보내 `nickName,mt,ptp`를 받았다. DELMEM은 `feedType=2, member`였다. | `winqt_openchat.json` notes.join, notes.leave |
-| 송수신 | ACTION(`chatId:i64, linkId:i32, type:1`) 뒤 일반 WRITE를 보냈다. WRITE 요청에는 링크 ID가 없고 응답에는 `authorNickname`이 있다. NOTIREAD 순서는 `chatId:i64, li:i32, notiRead:true, watermark:i64`다. 상대 SYNCACTION(`type=1`) 뒤 MSG에 `authorNickname, notiRead, li:i64`가 왔다. | `winqt_openchat.json` notes.write |
+| 송수신 | 일반 WRITE 요청에는 링크 ID가 없고 응답에는 `authorNickname`이 있다. NOTIREAD 순서는 `chatId:i64, li:i32, notiRead:true, watermark:i64`다. MSG에 `authorNickname, notiRead, li:i64`가 왔다. | `winqt_openchat.json` notes.write |
 | 부방장 지정 | SETMEMTYPE(`c,li,mids:[상대 ID],mts:[4]`) 응답에 `feedType=11, member`와 `mids,mts,pvs`가 왔다. | `winqt_openchat.json` notes.sub_host |
 | 내보내기·해제 | KICKMEM(`c,li,mid,r=false`) 응답에 `chatId,kid`와 `feedType=6, member`가 왔다. 재입장이 막혔고 KLDELITEM(`c,kid,li`)으로 해제 후 다시 입장했다. | `winqt_openchat.json` notes.kick, notes.unblock |
 
@@ -563,7 +565,27 @@
 
 [추정] 구현은 방별로 종류·링크 ID·멤버를 저장하고 표시할 때 ID로 닉네임을 찾는다. NEWMEM마다 새 ID를 한 번만 조회하며 MEMBER 원소가 i32 범위를 벗어나면 i64를 쓴다. SYNCACTION은 입력 표시로만 쓴다(`winqt_openchat.json` notes.join, notes.display, notes.write, `winqt_bot.json` notes.bot_add).
 
-[추정] OM의 `opt`는 명시값이 없으면 방 토큰을 쓴다. 표본의 두 번의 방 열기에서 SYNCMSG가 없어 OM 자동 동기화 타이머는 시작하지 않는다. 다른 방이나 재접속에서도 이 규칙이 맞는지는 미확인이다(`winqt_openchat.json` notes.create, notes.write, 패킷 30·51).
+[추정] OM의 `opt`는 명시값이 없으면 방 토큰을 쓴다. 첫 표본의 두 번의 방 열기 직후에는 SYNCMSG가 없었지만 두 번째 표본에서는 대화 중 SYNCMSG가 보인다. 구현은 아직 OM 자동 동기화 타이머를 시작하지 않는다(`winqt_openchat.json` notes.create, notes.write, `winqt_openchat2.json` 요청 58·63·70·74·80).
+
+### 24.1 입력 중 표시·멘션·댓글
+
+- [관찰] ACTION은 입력 중 표시다. 입력란에 글이 있는 동안 약 7초 간격으로 반복됐고 WRITE 한 건에 다섯 번 나갔다. WRITE의 필수 단계가 아니다. 일반 1:1은 `chatId:i64,type:1`, OM은 그 사이에 `linkId:i32`를 넣었다. 상대는 SYNCACTION `userId,chatId,type:1,logId`를 받았다(`winqt_openchat2.json` notes.action_typing).
+- [관찰] MSG의 `attachment.mentions[]`는 `user_id,at,len`이다. `at`은 본문에서 멘션이 나타난 순번 배열(1부터), `len`은 닉네임 문자 수다. WRITE는 `@닉네임 ` 뒤에 입력한 공백까지 보존한다. `extra`는 공백 없는 JSON 문자열 `{"mentions":[{"at":[1],"len":4,"user_id":7777777777777777777}]}`이었다(`winqt_openchat2.json` notes.mention_recv, notes.mention_send).
+- [관찰] `scope=1`은 일반 전송이다. 댓글 WRITE는 `chatId,extra,msg,msgId` 다음에 댓글 전용이면 `noSeen:true,scope:2`, 방에도 보내면 `scope:3`을 넣고 `threadId:i64,type:1`로 끝난다. `threadId`는 부모 로그 ID다. 두 댓글 중 3에만 NOTIREAD가 뒤따랐다. 수신 `chatLog`에는 `scope,threadId`와 같은 값을 담은 `supplement` JSON 문자열도 있다. 휴대전화의 오픈채팅 답장은 3이었다. 일반 1:1 인용 답장은 26번의 `src_logId`를 쓴다(`winqt_openchat2.json` notes.thread).
+
+### 24.2 가리기·프로필·1:1 오픈채팅
+
+- [관찰] 방장의 REWRITES는 `chatId,chatLogInfos,linkId` 순서다. `chatLogInfos`는 `[{"logId":4000038896109541377,"type":25}]` 형태의 JSON 문자열이다(UI 최대 30건). 응답 공지의 `feedType=26,coverType="openchat_blind",hidden=false`에서 `chatLogInfos`는 배열이고 `logId`는 대상 ID다. 원문은 남고 화면에서 가린다. 신고는 실행하지 않았다(`winqt_openchat2.json` notes.hide).
+- [관찰] 프로필 변경은 별도 공지 없이 SYNCLINKPF `{c,li,olu,directChat:null}`로 왔다. `olu`의 `userId,ptp,lmt,nn,pi,fpi,opi,opt,pli?,pv` 중 `nn`은 현재 닉네임, `lmt`는 멤버 등급이다(`winqt_openchat2.json` notes.profile_change, notes.ptp).
+- [관찰] 오픈프로필의 1:1 채팅에서 JOININFO `{li:pli}` 응답은 `ol`(`lt=1,olu,oc.t=1,oc.co.desc,op.desc,op.tags`)과 `mcnt,rt,rc,uechk`를 담았다. JOINLINK `{li:pli,ptp:1}` 응답은 새 방 ID `c`, `ol`, 본인 `olu`, `chatRoom`의 `chatId,members,activeMemberIds,watermarks`와 입장 로그였다(`winqt_openchat2.json` notes.open_direct).
+- [관찰] MEMBER 다음 CHATONROOM은 `opt=token=chatRoom.o`, 응답은 `t="OD"`였다. 이 응답에는 `li`가 없다. JOINLINK의 `ol.li`, NOTIREAD 요청과 SYNCMSG 응답, MSG의 `li`는 프로필 `pli`와 같다. NOTIREAD 요청의 `li`는 i32다. 첫 SYNCMSG의 `cur=0`은 i32였고 PC는 같은 요청을 두 번 보냈다(`winqt_openchat2.json` notes.open_direct, 패킷 87~93).
+- [추정] OD의 입력 표시도 OM처럼 ACTION에 `linkId=pli`를 넣는다. OD 발신 ACTION 표본은 없다. 구현은 같은 SYNCMSG를 한 번만 보낸다(`winqt_openchat2.json` notes.action_typing, notes.open_direct).
+
+### 24.3 반응과 HTTP
+
+- [관찰] OM의 CHGLOGMETA에는 `linkId`가 있고 `content.rx[]`는 반응별 집계만 담는다. `rx=[]`는 반응 없음이다. 상대 변경의 `extra=null`에는 본인 선택 정보가 없어 기존 `myRx`를 유지한다(`winqt_openchat2.json` notes.reaction_open).
+- [관찰] PC는 talk-pilsner GET `/emoticon/chat/rx/log-extras?chatId&logIds&linkId`로 로그별 `extra.myRx,revision`을 조회했다. GET `/messaging/chats/{chatId}/chat-log/meta`와 그 하위 `/sync-meta?cur&max&cnt`는 `content[]`에 `logId,type,chatId,content,revision,linkId`를 담고 `last,size`를 반환했다(`winqt_openchat2.json` http.rx_log_extras, http.chat_log_meta).
+- [관찰] PC의 talk-pilsner POST `/s2event/publish`는 `common.action=client_log_talk_pc`, `from,props`를 전송했고 응답에는 `status=200,result.successCount`가 있었다. 사용 통계 전송은 기록만 했고 구현하지 않았다(`winqt_openchat2.json` http.telemetry).
 
 ## 25. 미확인 사항
 

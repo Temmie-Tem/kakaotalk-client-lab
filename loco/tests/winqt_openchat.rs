@@ -105,7 +105,7 @@ fn open_links_and_host_replies() {
     assert_eq!(created.invite_url, "https://open.kakao.com/o/XXXXXXXX");
     assert_eq!((created.host.user_id, created.host.mt, created.host.ptp), (HOST, Some(1), Some(1)));
     assert_eq!(created.host.nickname, "호스트");
-    assert_eq!((created.host_opt, created.member_limit, created.pv), (Some(TOKEN), 100, i64::MAX));
+    assert_eq!((created.host_opt, created.member_limit, created.pv), (Some(TOKEN), Some(100), i64::MAX));
     assert!(!created.searchable && created.entry_code.is_none());
     let update = winqt::OpenLink::from_reply(&doc(9)).unwrap();
     assert_eq!(update.entry_code.as_deref(), Some("abc123"));
@@ -154,7 +154,9 @@ fn incoming_messages_and_activity() {
         assert_eq!((m.noti_read, m.link_id), (Some(true), Some(LINK.into())));
         assert_eq!(m.chat_log.author_id, USER);
         if i == 25 {
+            assert_eq!(m.chat_log.kind, 12);
             assert_eq!(m.chat_log.emoticon().unwrap().path, "2221613.emot_001.png");
+            assert!(m.chat_log.parsed_attachment().unwrap().summary().contains("2221613.emot_001.png"));
         }
     }
     let kick = doc(42);

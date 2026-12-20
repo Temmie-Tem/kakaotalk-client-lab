@@ -1,6 +1,6 @@
 //! Receive-only views. Keep wire URLs for callers, never include their queries in previews.
 
-use super::{forward, Card, ChatLog};
+use super::{forward, Card, ChatLog, Emoticon, EmoticonKind};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -14,8 +14,10 @@ pub enum Attachment {
         message: String,
         urls: Option<Vec<String>>,
         emojis: Option<MiniEmojis>,
+        mentions: Vec<Mention>,
         shared: bool,
     },
+    Emoticon { icon: Emoticon, message: String },
     Photo(Photo),
     MultiPhoto(MultiPhoto),
     Video {
@@ -32,6 +34,14 @@ pub enum Attachment {
     Profile(Profile),
     Layout(Layout),
     Card(Card),
+}
+
+/// Positions count occurrences starting at one. Length excludes the @ and space.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub struct Mention {
+    pub at: Vec<usize>,
+    pub len: usize,
+    pub user_id: i64,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -291,14 +301,23 @@ fn label(tag: &str, value: Option<&str>) -> String {
 }
 
 impl Attachment {
-    /// Unsupported log types have no view. Invalid JSON acts like an empty object.
+    /// Unsupported logs and malformed stickers have no view. Other invalid JSON acts like an empty object.
     pub fn parse(kind: i32, attachment: &str, message: &str) -> Option<Self> {
+        if let Some(kind) = EmoticonKind::from_type(kind) {
+            let mut icon = Emoticon::parse(attachment).ok()?;
+            icon.kind = Some(kind);
+            return Some(Self::Emoticon { icon, message: message.into() });
+        }
         let v: Value = serde_json::from_str(attachment).unwrap_or_default();
         Some(match kind {
             1 => Self::Text {
                 message: message.into(),
                 urls: v["urls"].as_array().map(|a| a.iter().filter_map(string).collect()),
                 emojis: MiniEmojis::parse(&v["emojis"]),
+                mentions: v["mentions"].as_array().into_iter().flatten()
+                    .filter_map(|m| <Mention as serde::Deserialize>::deserialize(m).ok())
+                    .filter(|m| m.user_id > 0 && m.len > 0 && !m.at.is_empty() && !m.at.contains(&0))
+                    .collect(),
                 shared: forward::is_forwarded(attachment),
             },
             2 => Self::Photo(Photo {
@@ -356,6 +375,13 @@ impl Attachment {
                     display_text(message)
                 }
             }
+            Self::Emoticon { icon, message } => {
+                let mut tag = format!("이모티콘 {}", display_text(&icon.path));
+                if let (Some(w), Some(h)) = (icon.width, icon.height) {
+                    tag.push_str(&format!(" {w}×{h}"));
+                }
+                label(&tag, Some(message))
+            }
             Self::Photo(_) => "[사진]".into(),
             Self::MultiPhoto(group) => {
                 let warning = if group.truncated { " (배열 길이 불일치)" } else { "" };
@@ -394,6 +420,11 @@ impl std::fmt::Debug for Attachment {
 }
 
 impl ChatLog {
+    pub fn mentions(&self, user_id: i64) -> bool {
+        matches!(self.parsed_attachment(), Some(Attachment::Text { mentions, .. })
+            if mentions.iter().any(|m| m.user_id == user_id))
+    }
+
     pub fn parsed_attachment(&self) -> Option<Attachment> {
         Attachment::parse(self.kind, &self.attachment, &self.message)
     }

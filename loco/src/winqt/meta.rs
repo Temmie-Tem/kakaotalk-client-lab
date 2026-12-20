@@ -126,6 +126,7 @@ impl Push {
                 .iter().map(MyReaction::parse).collect::<Result<_>>()?),
         };
         Ok(Self::Reactions {
+            link_id: super::optional_int(body, "linkId")?,
             chat_id: int(body, "chatId")?,
             log_id: int(body, "logId")?,
             revision: int(body, "revision")?,
@@ -160,6 +161,7 @@ impl Push {
             4 => return Ok(Self::MemberJoined(member_feed()?)),
             2 => return Ok(Self::MemberLeft(member_feed()?)),
             6 => return Ok(Self::MemberKicked(member_feed()?)),
+            26 => return Ok(Self::Hidden(super::RewritesReply::from_feed(msg, &content)?)),
             11 => return Ok(Self::MemberTypeChanged(member_feed()?)),
             _ => (),
         }

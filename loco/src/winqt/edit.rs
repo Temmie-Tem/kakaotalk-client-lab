@@ -74,6 +74,7 @@ impl ChatLog {
         self.kind |= 0x4000;
         self.message.clear();
         self.attachment.clear();
+        self.supplement = None;
     }
 }
 

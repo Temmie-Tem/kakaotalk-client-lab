@@ -78,6 +78,7 @@ pub fn load(path: &Path, user: i64) -> io::Result<SyncState> {
     }
     if state.rooms.iter().any(|(&chat, room)| {
         chat <= 0 || room.link_id.is_some_and(|id| id <= 0)
+            || room.hidden_logs.iter().any(|&id| id <= 0)
             || room.members.iter().any(|(&id, member)| {
                 id <= 0 || member.profile.user_id != id || member.last_join_id < 0
                     || member.last_log_id < member.last_join_id

@@ -5,7 +5,7 @@ use super::{write_body, ChatLog};
 use crate::bson::Document;
 use crate::{Error, Result};
 
-/// [추정] Static/legacy and animated are inferred labels. Large was observed as 25.
+/// Observed PNG (12), WebP with optional text (20), and large animated WebP (25).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
 pub enum EmoticonKind {
@@ -112,10 +112,11 @@ pub struct Emoticon {
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub xcon_version: Option<i64>,
+    pub kid: Option<Vec<i64>>,
 }
 
 impl Emoticon {
-    /// Parse a flat attachment. Each dimension accepts an unsigned decimal
+    /// Parse a sticker attachment, including its optional kid array. Each dimension accepts an unsigned decimal
     /// integer or digit string. Invalid or overflowing dimensions become None.
     pub fn parse(attachment: &str) -> Result<Self> {
         Self::from_fields(&object(attachment)?)
@@ -146,6 +147,10 @@ impl Emoticon {
             width: size("width"),
             height: size("height"),
             xcon_version: fields.number("xconVersion"),
+            kid: match fields.get("kid") {
+                Some(JsonValue::Kids(ids)) => Some(ids.clone()),
+                _ => None,
+            },
         })
     }
 }
