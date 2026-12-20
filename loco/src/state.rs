@@ -5,8 +5,8 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufReader, BufWriter, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-use loco::session::{BotList, MsgIdCounter, ReactionState, RoomInfo, SyncState};
-use loco::winqt::ChatLog;
+use crate::session::{BotList, MsgIdCounter, ReactionState, RoomInfo, SyncState};
+use crate::winqt::ChatLog;
 
 // Load owned values, but borrow the maps and logs when writing a snapshot.
 #[derive(serde::Deserialize, serde::Serialize)]

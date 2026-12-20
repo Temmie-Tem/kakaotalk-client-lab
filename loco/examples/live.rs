@@ -1,7 +1,6 @@
 //! Opt-in client for an authorized account. Never log session data.
-
-#[path = "live/state.rs"]
-mod state;
+//! Never run alongside kakaolabd for this account and device (KICKOUT).
+use loco::{local::Account, state};
 
 use std::env;
 use std::error::Error;
@@ -9,9 +8,10 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use loco::bson::Value;
-use loco::profile::WIN_QT;
-use loco::session::{Session, SessionConfig, SyncState};
-use loco::transport::{TimedStream, TransportConfig};
+#[cfg(test)]
+use loco::{profile::WIN_QT, session::SessionConfig};
+use loco::session::{Session, SyncState};
+use loco::transport::TimedStream;
 use loco::winqt::{display_text, display_url, validate_reaction_item, validate_text, CallKind, EmoticonSpec, Push};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -379,32 +379,14 @@ fn listen<S: TimedStream>(
 
 fn live() -> Result<()> {
     let mode = mode()?;
-    let proxy = env::var_os("KAKAOLAB_PROXY");
-    let proxy = proxy.as_deref().map(|s| s.to_str().ok_or(loco::Error::InvalidProxy)).transpose()?;
-    let proxy_loco = match env::var("KAKAOLAB_PROXY_LOCO").as_deref() {
-        Ok("1") => true,
-        Ok("0") | Err(env::VarError::NotPresent) => false,
-        _ => return Err("KAKAOLAB_PROXY_LOCO must be 0 or 1".into()),
-    };
-    let ca = env::var_os("KAKAOLAB_CA");
-    let transport = TransportConfig::new(proxy, proxy_loco, ca.as_deref().map(Path::new))?;
-    let path = PathBuf::from(env::var_os("KAKAOLAB_SESSION").ok_or("KAKAOLAB_SESSION is unset")?);
-    let mut cfg = SessionConfig::from_file(WIN_QT, &path)?;
-    if proxy.is_some() || ca.is_some() {
-        cfg.set_transport(transport);
-    }
-    if let Some(path) = env::var_os("KAKAOLAB_TRACE") {
-        cfg.enable_trace(Path::new(&path))?;
-    }
+    let (account, mut cfg) = Account::open()?;
     if matches!(mode, Mode::Renew) {
         let rotated = cfg.renew_token()?;
         println!("renewed=true refresh_rotated={rotated}");
         return Ok(());
     }
-    cfg.pilsner_zert = env::var("KAKAOLAB_PILSNER_ZERT").as_deref() == Ok("1");
-    cfg.pilsner_listen = env::var("KAKAOLAB_PILSNER_LISTEN").as_deref() == Ok("1");
     let user = cfg.user_id;
-    let state_path = state::path_for(&path);
+    let state_path = account.state_path();
     cfg.sync_state = state::load(&state_path, user)?;
     // Reject invalid cached targets before CHECKIN. Session checks again after login.
     let recent = &cfg.sync_state.recent_logs;

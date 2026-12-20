@@ -72,7 +72,7 @@ impl StreamHandler for Listener {
 
 fn log_end(trace: Option<&Trace>, error: Option<&Error>) {
     let reason = error.map_or_else(|| "END_STREAM".into(), ToString::to_string);
-    eprintln!("PILSNER /listen ended ({reason})");
+    crate::local::log(format_args!("PILSNER /listen ended ({reason})"));
     if let Some(t) = trace { t.pilsner_end(&reason); }
 }
 
@@ -95,7 +95,7 @@ impl<S: TimedStream> Session<S> {
             if response.status != 200 { return Err(Error::HttpStatus(response.status)); }
             let status: ZertStatus = serde_json::from_slice(&response.body)
                 .map_err(|_| Error::Malformed("Pilsner zert status"))?;
-            eprintln!("PILSNER zert {status:?}");
+            crate::local::log(format_args!("PILSNER zert status={}", status.status));
             self.zert = Some(status);
         }
         if listen {

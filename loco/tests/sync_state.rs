@@ -1,5 +1,4 @@
-#[path = "../examples/live/state.rs"]
-mod state;
+use loco::state;
 
 use std::fs;
 use std::io::ErrorKind;

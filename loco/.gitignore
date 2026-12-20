@@ -7,3 +7,6 @@
 *.renew.tmp
 
 *.trace.jsonl
+
+/session*.json.lock
+*.secret.json.lock

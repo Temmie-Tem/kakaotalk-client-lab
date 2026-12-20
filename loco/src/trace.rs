@@ -110,7 +110,7 @@ impl Trace {
         line.push(b'\n');
         // A trace failure must never turn a delivered request into a retry.
         if let Err(e) = file.write_all(&line).and_then(|_| file.flush()) {
-            eprintln!("trace write failed: {e}");
+            crate::local::log(format_args!("trace write failed: {e}"));
         }
     }
 

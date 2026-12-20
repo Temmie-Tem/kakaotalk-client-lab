@@ -1,0 +1,118 @@
+use super::*;
+use commands::Command;
+use harness::{exchange, frame, request, run_session, status, Scenario};
+use loco::bson::{Document, Value};
+use loco::profile::WIN_QT;
+use loco::winqt;
+use rustls::{ServerConnection, StreamOwned};
+use serde_json::json;
+use std::io::{Read, Write};
+use std::sync::{Arc, Mutex};
+
+#[derive(Clone)]
+struct Fake {
+    done: mpsc::SyncSender<()>,
+    wait: Arc<Mutex<Receiver<()>>>,
+}
+
+impl Scenario for Fake {
+    fn serve<S: Read + Write>(self, mut peer: StreamOwned<ServerConnection, S>) {
+        request(&mut peer, 2, "LOGINLIST");
+        let chat = Document::new().push("c", Value::Int64(7))
+            .push("t", Value::String("Direct".into()))
+            .push("name", Value::String("test".into()))
+            .push("ll", Value::Int64(42));
+        let welcome = status(0).push("chatDatas", Value::Array(vec![Value::Document(chat)]));
+        let log = Document::new().push("authorId", Value::Int64(17))
+            .push("type", Value::Int32(1)).push("message", Value::String("hello".into()))
+            .push("attachment", Value::String("private attachment".into()));
+        let push = status(0).push("chatId", Value::Int64(7)).push("logId", Value::Int64(42))
+            .push("chatLog", Value::Document(log));
+        peer.write_all(&frame(2, "LOGINLIST", welcome)).unwrap();
+        peer.write_all(&frame(100, "MSG", push)).unwrap();
+        peer.flush().unwrap();
+        exchange(&mut peer, 3, "CHATONROOM", winqt::chatonroom(7, 0));
+        exchange(&mut peer, 4, "NOTIREAD", winqt::notiread(7, 40));
+        self.wait.lock().unwrap().recv_timeout(common::TIMEOUT).unwrap();
+        peer.write_all(&frame(101, "KICKOUT", status(0))).unwrap();
+        peer.flush().unwrap();
+    }
+
+    fn check<S: TimedStream>(self, session: &mut Session<S>, _: Document) {
+        let (tx, jobs) = mpsc::sync_channel(8);
+        let (reply, responses) = mpsc::sync_channel(4);
+        let commands = [
+            Command::MarkRead { chat_id: 7, log_id: 40 },
+            Command::History { chat_id: 7, limit: Some(1) },
+            Command::Chats {},
+            Command::Send { chat_id: 7, text: "over cap".into() },
+        ];
+        for (id, command) in commands.into_iter().enumerate() {
+            tx.try_send(Job { id: id as u64, command, reply: reply.clone() }).unwrap();
+        }
+        let worker = std::thread::spawn(move || {
+            let mut rows = vec![];
+            for _ in 0..4 {
+                rows.push(responses.recv_timeout(common::TIMEOUT).unwrap());
+            }
+            self.done.send(()).unwrap();
+            rows
+        });
+        let mut saved = SyncState::default();
+        let hub = Hub::new(json!({"state":"online"}));
+        let result = serve_session(session, jobs, &hub, &mut Rate::new(1), |state| {
+            saved = state.clone();
+            Ok(())
+        });
+        assert_eq!(result, Err(Error::SessionEnded("KICKOUT")));
+        let rows = worker.join().unwrap();
+        assert_eq!(rows[0]["ok"], true);
+        assert_eq!(rows[1]["result"][0]["message"], "hello");
+        assert!(!rows[1].to_string().contains("private attachment"));
+        assert_eq!(rows[2]["result"][0]["name"], "test");
+        assert_eq!(rows[2]["result"][0]["type"], "Direct");
+        assert_eq!(rows[2]["result"][0]["unread"], true);
+        assert_eq!(rows[3]["error"]["code"], "rate_limited");
+        assert_eq!(saved.read_position(7), 40);
+        assert_eq!(saved.last_log(7), 42);
+    }
+}
+
+#[test]
+fn one_session_serves_cache_and_explicit_read_then_observes_kickout() {
+    let (done, wait) = mpsc::sync_channel(1);
+    let mut cfg = SessionConfig::new(WIN_QT, 12, "test-device".into(), "test-token".into());
+    cfg.post_login = false;
+    run_session(cfg, Fake { done, wait: Arc::new(Mutex::new(wait)) });
+}
+
+#[test]
+fn stop_state_never_includes_server_help_text_or_urls() {
+    let error = Error::JoinRateLimited {
+        err_msg: "secret".into(), err_url: "secret".into(), err_url_label: "secret".into(),
+    };
+    let event = events::state(&State::Stopped(error), 7);
+    assert_eq!(event["status"], -336);
+    assert!(!event.to_string().contains("secret"));
+}
+
+#[test]
+fn reconnect_loads_saved_cursor_and_requires_explicit_renewal_opt_in() {
+    let root = env::temp_dir().join(format!("loco-actor-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let config = root.join("dummy.json");
+    std::fs::write(&config, br#"{"user_id":7,"duuid":"demo","oauth_token":"dummy","refresh_token":"fixture"}"#).unwrap();
+    let path = state::path_for(&config);
+    let mut saved = SyncState::default();
+    saved.last_log_id.insert(9, 100);
+    for renew in [false, true, false] {
+        persist(&path, 7, &saved).unwrap();
+        let mut cfg = SessionConfig::from_file(WIN_QT, &config).unwrap();
+        assert!(cfg.renewal.is_some());
+        prepare_login(&mut cfg, renew, &path).unwrap();
+        assert_eq!(cfg.renewal.is_some(), renew);
+        assert_eq!(cfg.sync_state, saved);
+        *saved.last_log_id.get_mut(&9).unwrap() += 1;
+    }
+    std::fs::remove_dir_all(root).unwrap();
+}

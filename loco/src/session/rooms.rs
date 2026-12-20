@@ -20,6 +20,8 @@ pub enum ChatKind {
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RoomInfo {
     pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     pub link_id: Option<i64>,
     pub opt: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -103,6 +105,7 @@ impl RoomInfo {
         // [추정] Ignore snapshots older than the transfer, including late replies.
         if self.otk.is_some_and(|old| old > link.otk) { return; }
         self.otk = Some(link.otk);
+        self.name = Some(link.name.clone());
         for cached in self.members.values_mut() {
             if cached.profile.mt == Some(1) && cached.profile.user_id != link.host.user_id {
                 cached.profile.mt = Some(2);
@@ -283,7 +286,8 @@ impl SyncState {
     pub(super) fn room_info(&mut self, chat: i64, doc: &Document) -> Result<()> {
         let kind = doc.get("t").or_else(|| doc.get("type"));
         let link = optional_int(doc, "li")?.filter(|&n| n > 0);
-        if !matches!(kind, Some(Value::String(_))) && link.is_none() && !self.rooms.contains_key(&chat) {
+        let name = doc.get("name").or_else(|| doc.get("chatName")).or_else(|| doc.get("n"));
+        if !matches!(kind, Some(Value::String(_))) && !matches!(name, Some(Value::String(_))) && link.is_none() && !self.rooms.contains_key(&chat) {
             return Ok(());
         }
         let room = self.rooms.entry(chat).or_default();
@@ -293,6 +297,9 @@ impl SyncState {
             }
             if !matches!(t.as_str(), "OM" | "OD") { room.members.clear(); }
             room.kind = Some(t.clone());
+        }
+        if let Some(Value::String(name)) = name {
+            room.name = Some(name.clone());
         }
         if let Some(id) = link {
             if room.link_id.is_some_and(|old| old != id) {

@@ -1,7 +1,6 @@
 mod common;
 
-#[path = "../examples/live/state.rs"]
-mod state;
+use loco::state;
 
 #[path = "common/session.rs"]
 mod harness;

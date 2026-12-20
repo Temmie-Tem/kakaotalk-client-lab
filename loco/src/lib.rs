@@ -4,6 +4,9 @@
 pub mod booking;
 pub mod bson;
 pub mod frame;
+pub mod local;
+pub mod state;
+pub mod supervisor;
 pub mod http;
 pub mod producer;
 pub mod profile;

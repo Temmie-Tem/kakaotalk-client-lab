@@ -1,8 +1,7 @@
 mod common;
 #[path = "common/session.rs"]
 mod harness;
-#[path = "../examples/live/state.rs"]
-mod state;
+use loco::state;
 
 use std::io::{Read, Write};
 use std::sync::LazyLock;

@@ -1,0 +1,177 @@
+//! Sole blocking Session owner. IPC workers only see bounded queues and JSON.
+#[path = "kakaolabd/commands.rs"]
+mod commands;
+#[path = "kakaolabd/events.rs"]
+mod events;
+#[path = "kakaolabd/ipc.rs"]
+mod ipc;
+
+use commands::{failure, success, Rate};
+use ipc::{Hub, Job, Server};
+use loco::local::{log, Account};
+use loco::session::{Session, SessionConfig, SyncState};
+use loco::supervisor::{self, Driver, State};
+use loco::transport::TimedStream;
+use loco::{state, Error, Result};
+use rand_core::{OsRng, RngCore};
+use std::env;
+use std::path::Path;
+use std::process::ExitCode;
+use std::sync::mpsc::{self, Receiver};
+use std::time::{Duration, Instant};
+
+struct Daemon {
+    account: Account,
+    initial: Option<SessionConfig>,
+    user: i64,
+    renew: bool,
+    start: Instant,
+    hub: Hub,
+    jobs: Option<Receiver<Job>>,
+    rate: Rate,
+}
+
+// Session::login can renew on LOGINLIST -950 whenever a handle is present.
+// Remove the handle before *each* login unless the owner explicitly opted in.
+fn prepare_login(cfg: &mut SessionConfig, renew: bool, path: &Path) -> Result<()> {
+    if !renew { cfg.renewal = None; }
+    cfg.sync_state = state::load(path, cfg.user_id).map_err(|_| Error::Malformed("sync state load failed"))?;
+    Ok(())
+}
+
+fn persist(path: &Path, user: i64, sync: &SyncState) -> Result<()> {
+    state::save(path, user, sync).map_err(|_| Error::Malformed("sync state save failed"))
+}
+
+fn serve_session<S: TimedStream>(
+    session: &mut Session<S>, jobs: Receiver<Job>, hub: &Hub, rate: &mut Rate,
+    mut save: impl FnMut(&SyncState) -> Result<()>
+) -> Result<()> {
+    use loco::winqt::Push;
+    loop {
+        // Poll LOCO between commands, including during a burst of IPC requests.
+        let push = session.next_event(Duration::from_millis(100))?;
+        let changed = session.take_control_update();
+        if changed || push.as_ref().is_some_and(|p| !matches!(p,
+            Push::Pilsner(_) | Push::SyncAction(_) | Push::Other { .. }
+            | Push::DecUnread(_) | Push::ChatMeta { .. }
+        )) {
+            save(session.sync_state())?;
+        }
+        if let Some(event) = push.as_ref().and_then(|p| events::push(session.sync_state(), p)) {
+            hub.publish(event);
+        }
+
+        let Ok(Job { id, command, reply }) = jobs.try_recv() else { continue };
+        let writes = command.writes();
+        if writes && rate.record(Instant::now()).is_err() {
+            let _ = reply.try_send(failure(Some(id), "rate_limited", "daemon write limit reached"));
+            continue;
+        }
+        let mut reaction = None;
+        let result = command.execute(session, |event| reaction = Some(event));
+        if let Some(event) = reaction.as_ref().and_then(|p| events::push(session.sync_state(), p)) {
+            hub.publish(event);
+        }
+        // Persist confirmed writes and consumed message IDs even on a lost ACK.
+        let saved = if writes { save(session.sync_state()) } else { Ok(()) };
+        match result {
+            Err(error) => {
+                let _ = reply.try_send(failure(Some(id), error.code(), &events::reason(&error)));
+                if supervisor::ends_session(&error) { return Err(error); }
+            }
+            Ok(value) => {
+                let response = if saved.is_err() {
+                    failure(Some(id), "storage", "sync save failed, delivery uncertain")
+                } else {
+                    success(id, value)
+                };
+                let _ = reply.try_send(response);
+            }
+        }
+        saved?;
+    }
+}
+
+impl Driver for Daemon {
+    type Session = Session;
+    fn connect(&mut self) -> Result<Session> {
+        let mut cfg = match self.initial.take() {
+            Some(cfg) => cfg,
+            None => self.account.reload().map_err(|_| Error::Malformed("session configuration changed or unavailable"))?,
+        };
+        let path = self.account.state_path();
+        prepare_login(&mut cfg, self.renew, &path)?;
+        let (session, login) = Session::login(cfg)?;
+        if !matches!(login.get("chatDatas"), Some(loco::bson::Value::Array(_))) {
+            return Err(Error::Malformed("LOGINLIST chatDatas"));
+        }
+        persist(&path, self.user, session.sync_state())?;
+        if let Some(status) = session.zert_status().filter(|s| s.status != 0) {
+            return Err(Error::Status(status.status));
+        }
+        Ok(session)
+    }
+
+    fn online(&mut self, mut session: Session) -> Error {
+        let path = self.account.state_path();
+        let save = |sync: &SyncState| persist(&path, self.user, sync);
+        let error = serve_session(&mut session, self.jobs.take().unwrap(), &self.hub, &mut self.rate, save).unwrap_err();
+        if let Err(storage) = save(session.sync_state()) {
+            log(events::reason(&storage));
+            if !matches!(error, Error::SessionEnded("KICKOUT")) { return storage; }
+        }
+        error
+    }
+
+    fn transition(&mut self, state: State) {
+        let tx = if state == State::Online {
+            let (tx, rx) = mpsc::sync_channel(8);
+            self.jobs = Some(rx);
+            Some(tx)
+        } else { None };
+        let event = events::state(&state, self.user);
+        log(&event);
+        self.hub.transition(event, tx);
+    }
+    fn now(&self) -> Duration { self.start.elapsed() }
+    fn sleep(&mut self, wait: Duration) { std::thread::sleep(wait); }
+    fn jitter(&mut self) -> u32 { OsRng.next_u32() }
+}
+
+fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
+    let max = match env::var("KAKAOLAB_WRITES_PER_MINUTE") {
+        Err(env::VarError::NotPresent) => 20,
+        other => other.ok().and_then(|s| s.parse().ok()).filter(|n| (1..=20).contains(n))
+            .ok_or("KAKAOLAB_WRITES_PER_MINUTE must be 1..=20")?,
+    };
+    let renew = env::var("KAKAOLAB_AUTO_RENEW").as_deref() == Ok("1");
+    let (account, cfg) = Account::open()?;
+    let user = cfg.user_id;
+    let hub = Hub::new(events::state(&State::Connecting, user));
+    let mut daemon = Daemon { account, initial: Some(cfg), user, renew, start: Instant::now(), hub: hub.clone(),
+        jobs: None, rate: Rate::new(max) };
+    let _server = Server::start(user, hub)?;
+    let error = supervisor::run(&mut daemon);
+    if error == Error::SessionEnded("KICKOUT") && env::var("KAKAOLAB_KICKOUT_OK").as_deref() == Ok("1") {
+        return Ok(());
+    }
+    Err(events::reason(&error).into())
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => { log(error); ExitCode::FAILURE }
+    }
+}
+
+#[cfg(test)]
+#[path = "../../tests/common/mod.rs"]
+mod common;
+#[cfg(test)]
+#[path = "../../tests/common/session.rs"]
+mod harness;
+#[cfg(test)]
+#[path = "kakaolabd/actor_tests.rs"]
+mod actor_tests;

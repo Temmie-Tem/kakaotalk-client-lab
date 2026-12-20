@@ -175,6 +175,10 @@ impl RecentLogs {
         self.0.values().flat_map(|logs| logs.values().map(|log| &log.original))
     }
 
+    pub fn newest(&self, chat: i64) -> impl Iterator<Item = &ChatLog> {
+        self.0.get(&chat).into_iter().flat_map(|logs| logs.values().rev().map(|row| &row.original))
+    }
+
     pub fn get(&self, chat: i64, log: i64) -> Option<&ChatLog> {
         Some(&self.0.get(&chat)?.get(&log)?.original)
     }

@@ -267,6 +267,14 @@ impl Control {
     }
 }
 
+// A missing PING reply must expire even if unrelated packets keep arriving.
+fn control_deadline(deadline: Instant, expires: Option<Instant>, now: Instant) -> Result<Instant> {
+    if expires.is_some_and(|t| t <= now) {
+        return Err(Error::Io(ErrorKind::TimedOut));
+    }
+    Ok(expires.map_or(deadline, |t| t.min(deadline)))
+}
+
 pub struct Session<S: TimedStream = TcpStream> {
     conn: LocoConn<S>,
     trace: Option<crate::Trace>,
@@ -285,6 +293,7 @@ pub struct Session<S: TimedStream = TcpStream> {
     ended: Option<&'static str>,
     idle_since: Instant,
     ping_interval: Duration,
+    control_dirty: bool,
     // Control traffic is independent of the application's current request.
     pending: HashMap<u32, (Control, Option<Instant>)>,
 }
@@ -384,6 +393,7 @@ impl<S: TimedStream> Session<S> {
             },
             queued: VecDeque::new(),
             idle_since: Instant::now(),
+            control_dirty: false,
             ping_interval: Duration::from_secs(cfg.profile.ping_interval_secs),
             pending: HashMap::new(),
             state: cfg.sync_state,
@@ -544,7 +554,7 @@ impl<S: TimedStream> Session<S> {
             }
         }
         let bytes = body.encode();
-        if matches!(method, "WRITE" | "FORWARD") {
+        if matches!(method, "WRITE" | "FORWARD" | "MODIFYMSG" | "DELETEMSG") {
             self.writes.record()?;
         }
         // Consume before transport, including on uncertain delivery. Raw callers
@@ -633,11 +643,16 @@ impl<S: TimedStream> Session<S> {
         Ok(until)
     }
 
+    /// Control replies can advance cursors even without a visible Push.
+    pub fn take_control_update(&mut self) -> bool {
+        std::mem::take(&mut self.control_dirty)
+    }
+
     fn receive(&mut self, deadline: Instant) -> Result<Option<Packet>> {
         self.active()?;
         let deadline = self.room_ticks(deadline)?;
         let expires = self.pending.values().filter_map(|(_, time)| *time).min();
-        let until = expires.map_or(deadline, |t| t.min(deadline));
+        let until = control_deadline(deadline, expires, Instant::now())?;
         let packet = match self.conn.recv_until(until) {
             Ok(packet) => packet,
             Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {
@@ -657,6 +672,7 @@ impl<S: TimedStream> Session<S> {
         self.active()?;
         if let Some((control, _)) = self.pending.remove(&packet.header.packet_id) {
             check_reply(&packet, control.method())?;
+            self.control_dirty |= !matches!(control, Control::Ping | Control::BlockSync);
             match control {
                 Control::InfoLink(link) => self.merge_infolink(i64::from(link), &packet)?,
                 Control::Read { chat, watermark } => self.state.read_through(chat, watermark),
@@ -1079,6 +1095,11 @@ impl<S: TimedStream> Session<S> {
     }
 
     fn enter_room(&mut self, chat: i64) -> Result<()> {
+        self.enter_with_watermark(chat, None)
+    }
+
+    // Explicit IPC receipts must not implicitly mark newer logs as read.
+    fn enter_with_watermark(&mut self, chat: i64, mark: Option<i64>) -> Result<()> {
         self.active()?;
         if self.state.is_read_only(chat) { return Err(Error::Kicked); }
         if !self.opened.contains_key(&chat) {
@@ -1097,12 +1118,29 @@ impl<S: TimedStream> Session<S> {
             // OD starts its first history request at zero despite a nonzero own w.
             let cur = if self.chat_kind(chat) == Some(ChatKind::OpenDirect) { previous } else { cur };
             self.opened.insert(chat, OpenRoom { started, last_tick: None, cur });
-            if let Err(e) = self.mark_read(chat, self.state.last_log(chat)) {
+            if let Err(e) = self.mark_read(chat, mark.unwrap_or_else(|| self.state.last_log(chat))) {
                 self.close_room(chat);
                 return Err(e);
             }
         }
         Ok(())
+    }
+
+    /// Charge an explicit client operation once, independently of automatic receipts.
+    pub fn request_read(&mut self, chat: i64, watermark: i64) -> Result<()> {
+        self.writes.record()?;
+        if self.opened.contains_key(&chat) {
+            self.mark_read(chat, watermark)
+        } else {
+            self.enter_with_watermark(chat, Some(watermark))?;
+            self.close_room(chat);
+            Ok(())
+        }
+    }
+
+    pub fn request_open(&mut self, chat: i64) -> Result<()> {
+        self.writes.record()?;
+        self.open_room(chat)
     }
 
     /// Open for listening. Receipts do not advance the SYNCMSG cursor.
@@ -1273,6 +1311,16 @@ impl<S: TimedStream> Session<S> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ping_reply_deadline_survives_short_polls() {
+        let now = Instant::now();
+        let expires = now + REPLY_TIMEOUT;
+        let poll = now + Duration::from_millis(100);
+        assert_eq!(control_deadline(poll, Some(expires), now), Ok(poll));
+        assert_eq!(control_deadline(expires + REPLY_TIMEOUT, Some(expires), now), Ok(expires));
+        assert_eq!(control_deadline(expires + REPLY_TIMEOUT, Some(expires), expires), Err(Error::Io(ErrorKind::TimedOut)));
+    }
 
     #[test]
     fn defaults_apply_across_a_rolling_minute() {
