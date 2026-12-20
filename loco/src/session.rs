@@ -1,7 +1,9 @@
 //! Blocking Windows Qt session. The caller drives idle PINGs and room ticks via next_event.
 
 mod edit;
+mod rooms;
 mod sync;
+pub use rooms::{CachedMember, ChatKind, RoomInfo};
 pub use sync::{BotList, MsgIdCounter, ReactionState, RecentLogs, SyncState, RECENT_LOGS_PER_CHAT};
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -200,7 +202,7 @@ enum Control {
     Read { chat: i64, watermark: i64 },
     Sync { chat: i64, cur: i64, max: i64 },
     Get { chat: i64, log: i64 },
-    Member { chat: i64, bot: i64 },
+    Member { chat: i64, user: i64, join: Option<i64> },
 }
 
 impl Control {
@@ -342,6 +344,14 @@ impl<S: TimedStream> Session<S> {
         &self.state
     }
 
+    pub fn chat_kind(&self, chat: i64) -> Option<ChatKind> {
+        self.state.chat_kind(chat)
+    }
+
+    pub fn link_id(&self, chat: i64) -> Option<i64> {
+        self.state.link_id(chat)
+    }
+
     /// Quote an exact chat/log pair, including logs restored at login.
     pub fn reply_source(&self, chat_id: i64, log_id: i64) -> Option<&ReplySource> {
         self.state.recent_logs.quote(chat_id, log_id)
@@ -369,10 +379,10 @@ impl<S: TimedStream> Session<S> {
             let member = self.conn.next_request("MEMBER", winqt::member(last, &ids).encode());
             let token = self.conn.next_request("GETTOKEN", winqt::gettoken().encode());
             self.conn.send_pair(&member, &token)?;
-            self.wait_for(vec![
+            self.wait_replies(vec![
                 (member.header.packet_id, "MEMBER"),
                 (token.header.packet_id, "GETTOKEN"),
-            ])?;
+            ], Some(last))?;
         } else {
             self.send_request("GETTOKEN", winqt::gettoken())?;
         }
@@ -438,6 +448,7 @@ impl<S: TimedStream> Session<S> {
             if let Some(feed) = log.feed().filter(|f| f.feed_type == 25) {
                 edits.push(feed);
             }
+            self.state.history_member(&log);
             self.state.recent_logs.remember(log);
         }
         for feed in edits {
@@ -450,10 +461,10 @@ impl<S: TimedStream> Session<S> {
         let body = match control {
             Control::BlockSync => winqt::blsync(1, 1),
             Control::Ping => winqt::ping(),
-            Control::Read { chat, watermark } => winqt::notiread(chat, watermark),
+            Control::Read { chat, watermark } => self.state.receipt(chat, watermark)?,
             Control::Sync { chat, cur, max } => self.sync_body(chat, cur, max),
             Control::Get { chat, log } => winqt::getmsgs(chat, &[log]),
-            Control::Member { chat, bot } => winqt::member_request(chat, &[bot]),
+            Control::Member { chat, user, .. } => winqt::member_request(chat, &[user]),
         };
         let id = self.send(control.method(), &body)?;
         let deadline = (!matches!(control, Control::BlockSync)).then(|| Instant::now() + REPLY_TIMEOUT);
@@ -517,6 +528,9 @@ impl<S: TimedStream> Session<S> {
                 Control::Read { chat, watermark } => self.state.read_through(chat, watermark),
                 Control::Sync { chat, .. } => self.merge_sync(chat, &packet)?,
                 Control::Get { chat, log } => self.merge_getmsgs(chat, log, &packet)?,
+                Control::Member { chat, user, join: Some(log) } => {
+                    self.state.member_reply(chat, &Document::decode(&packet.body)?, Some((user, log)))?;
+                }
                 _ => (),
             }
             return Ok(None);
@@ -524,27 +538,42 @@ impl<S: TimedStream> Session<S> {
         Ok(Some(packet))
     }
 
-    fn push(&mut self, packet: Packet) -> Result<()> {
+    fn push(&mut self, packet: &Packet) -> Result<()> {
         // Keep the original type-0 log for history counts and edit/delete handling.
         let incoming = if packet.header.method == "FEED" {
-            let msg = winqt::MsgPush::parse(&Document::decode(&packet.body)?)?;
+            let msg = ChatLog::from_row(&Document::decode(&packet.body)?)?;
             let event = Push::feed(&msg)?;
             if let Push::BotChanged { added: true, bot, .. } = &event {
                 // One lookup per new add FEED, none for CHGMETA or history.
                 if self.state.recent_logs.get(msg.chat_id, msg.log_id).is_none() {
-                    self.control(Control::Member { chat: msg.chat_id, bot: bot.user_id })?;
+                    self.control(Control::Member { chat: msg.chat_id, user: bot.user_id, join: None })?;
                 }
             }
-            self.state.advance(msg.chat_id, msg.log_id);
-            if let Some(feed) = msg.chat_log.feed() {
-                self.refresh_edit(msg.chat_id, &feed)?;
+            if event.member_feed().is_none() {
+                self.state.advance(msg.chat_id, msg.log_id);
+                if let Some(feed) = msg.feed() {
+                    self.refresh_edit(msg.chat_id, &feed)?;
+                }
+                self.state.recent_logs.remember(msg);
             }
-            self.state.recent_logs.remember(msg.chat_log);
             event
         } else {
-            Push::from_packet(&packet)?
+            Push::from_packet(packet)?
         };
         match &incoming {
+            Push::MemberJoined(feed) | Push::MemberLeft(feed) | Push::MemberKicked(feed)
+            | Push::MemberTypeChanged(feed) => {
+                let chat = feed.chat_log.chat_id;
+                let log = feed.chat_log.log_id;
+                let joined = self.state.membership(&incoming, false);
+                self.state.advance(chat, log);
+                self.state.recent_logs.remember(feed.chat_log.clone());
+                if packet.header.method == "NEWMEM" {
+                    for user in joined {
+                        self.control(Control::Member { chat, user, join: Some(log) })?;
+                    }
+                }
+            }
             Push::Bots { chat_id, bots, revision, .. } => {
                 if self.state.bots.get(chat_id).is_none_or(|old| old.revision < *revision) {
                     self.state.bots.insert(*chat_id, BotList { revision: *revision, bots: bots.clone() });
@@ -560,6 +589,17 @@ impl<S: TimedStream> Session<S> {
                 }
             }
             Push::Msg(msg) => {
+                if let Some(link) = msg.link_id.filter(|&id| id > 0) {
+                    let room = self.state.rooms.entry(msg.chat_id).or_default();
+                    room.kind.get_or_insert_with(|| "OM".into());
+                    room.link_id = Some(link);
+                }
+                if let Some(event) = msg.chat_log.member_event() {
+                    self.state.membership(&event, false);
+                    self.queued.push_back(event);
+                } else if msg.chat_log.kind != 0 {
+                    self.state.author(msg.chat_id, msg.chat_log.author_id, msg.log_id, msg.author_nickname.as_deref());
+                }
                 self.state.advance(msg.chat_id, msg.log_id);
                 self.state.recent_logs.remember(msg.chat_log.clone());
                 if msg.chat_log.kind == 0 {
@@ -601,7 +641,7 @@ impl<S: TimedStream> Session<S> {
         let until = start.checked_add(delay).ok_or(Error::Malformed("delay"))?;
         while Instant::now() < until {
             if let Some(packet) = self.receive(until)? {
-                self.push(packet)?;
+                self.push(&packet)?;
             }
         }
         Ok(())
@@ -615,17 +655,24 @@ impl<S: TimedStream> Session<S> {
             if let Some(i) = expected.iter().position(|&(id, _)| id == packet.header.packet_id) {
                 return Ok((i, packet));
             }
-            self.push(packet)?;
+            self.push(&packet)?;
         }
         Err(Error::Io(ErrorKind::TimedOut))
     }
 
-    fn wait_for(&mut self, mut expected: Vec<(u32, &str)>) -> Result<Packet> {
+    fn wait_for(&mut self, expected: Vec<(u32, &str)>) -> Result<Packet> {
+        self.wait_replies(expected, None)
+    }
+
+    fn wait_replies(&mut self, mut expected: Vec<(u32, &str)>, member_chat: Option<i64>) -> Result<Packet> {
         let deadline = Instant::now() + REPLY_TIMEOUT;
         loop {
             let (i, packet) = self.wait_matching(&expected, deadline)?;
             let (_, method) = expected.swap_remove(i);
             check_reply(&packet, method)?;
+            if let ("MEMBER", Some(chat)) = (method, member_chat) {
+                self.state.member_reply(chat, &Document::decode(&packet.body)?, None)?;
+            }
             if expected.is_empty() {
                 return Ok(packet);
             }
@@ -658,6 +705,9 @@ impl<S: TimedStream> Session<S> {
             return Err(Error::Malformed("WRITE identity"));
         }
         let log = reply.confirmed_log(&body, &doc, self.user_id)?;
+        if let Some(Value::String(name)) = doc.get("authorNickname") {
+            self.state.author(chat, log.author_id, log.log_id, Some(name));
+        }
         self.state.advance(reply.chat_id, reply.log_id);
         self.state.recent_logs.remember(log);
         Ok((packet, reply))
@@ -699,9 +749,30 @@ impl<S: TimedStream> Session<S> {
         if method == "CHATONROOM" {
             return self.room_request(body).map(|(packet, _)| packet);
         }
+        let member_chat = if method == "MEMBER" { winqt::optional_int(&body, "chatId")? } else { None };
         let id = self.send(method, &body)?;
-        let packet = self.wait_for(vec![(id, method)])?;
+        let packet = self.wait_replies(vec![(id, method)], member_chat)?;
         match method {
+            "CREATELINK" | "CREATE" | "LCHATLIST" | "CHATINFO" | "LOGINLIST" => {
+                self.state.room_list(&Document::decode(&packet.body)?)?;
+            }
+            "KICKMEM" | "SETMEMTYPE" => {
+                let reply = Document::decode(&packet.body)?;
+                let chat = winqt::optional_int(&body, "c")?.ok_or(Error::Malformed("c"))?;
+                if method == "KICKMEM" {
+                    if winqt::optional_int(&reply, "chatId")? != Some(chat)
+                        || winqt::optional_int(&reply, "kid")? != winqt::optional_int(&body, "mid")?
+                    {
+                        return Err(Error::Malformed("KICKMEM identity"));
+                    }
+                } else if winqt::optional_int(&reply, "c")? != Some(chat)
+                    || winqt::optional_int(&reply, "li")? != winqt::optional_int(&body, "li")?
+                    || reply.get("mids") != body.get("mids") || reply.get("mts") != body.get("mts")
+                {
+                    return Err(Error::Malformed("SETMEMTYPE identity"));
+                }
+                self.push(&packet)?;
+            }
             "MCHATLOGS" => {
                 for (chat, feed) in self.state.history(&Document::decode(&packet.body)?)? {
                     self.refresh_edit(chat, &feed)?;
@@ -756,7 +827,7 @@ impl<S: TimedStream> Session<S> {
                 }
             }
             if let Some(packet) = self.receive(until)? {
-                self.push(packet)?;
+                self.push(&packet)?;
             } else if Instant::now() >= deadline {
                 return Ok(None);
             }
@@ -767,10 +838,12 @@ impl<S: TimedStream> Session<S> {
         let chat = winqt::optional_int(&body, "chatId")?.ok_or(Error::Malformed("chatId"))?;
         let id = self.send("CHATONROOM", &body)?;
         let packet = self.wait_for(vec![(id, "CHATONROOM")])?;
-        let reply = winqt::ChatOnRoomReply::parse(&Document::decode(&packet.body)?)?;
+        let doc = Document::decode(&packet.body)?;
+        let reply = winqt::ChatOnRoomReply::parse(&doc)?;
         if reply.c.is_some_and(|id| id != chat) {
             return Err(Error::Malformed("CHATONROOM chatId"));
         }
+        self.state.room_info(chat, &doc)?;
         if let Some(o) = reply.o {
             // The response is i64, but the next request must always be i32.
             self.state.room_tokens.insert(chat, i32::try_from(o).unwrap_or_default());
@@ -788,7 +861,13 @@ impl<S: TimedStream> Session<S> {
         if !self.opened.contains_key(&chat) {
             let started = (self.room_clock)();
             let token = self.state.room_tokens.get(&chat).copied().unwrap_or_default();
-            let (_, cur) = self.room_request(winqt::chatonroom(chat, token))?;
+            let request = if self.state.is_om(chat) {
+                let opt = self.state.rooms[&chat].opt.unwrap_or(token);
+                winqt::chatonroom_open(chat, opt, token)
+            } else {
+                winqt::chatonroom(chat, token)
+            };
+            let (_, cur) = self.room_request(request)?;
             self.opened.insert(chat, OpenRoom { started, last_tick: None, cur });
             if let Err(e) = self.mark_read(chat, self.state.last_log(chat)) {
                 self.close_room(chat);
@@ -801,6 +880,8 @@ impl<S: TimedStream> Session<S> {
     /// Open for listening. Receipts do not advance the SYNCMSG cursor.
     pub fn open_room(&mut self, chat_id: i64) -> Result<()> {
         self.enter_room(chat_id)?;
+        // Neither OM open in winqt_openchat was followed by SYNCMSG.
+        if self.state.is_om(chat_id) { return Ok(()); }
         let Some(room) = self.opened.get(&chat_id) else { return Ok(()) };
         if room.last_tick.is_some() {
             return Ok(());
@@ -892,7 +973,11 @@ impl<S: TimedStream> Session<S> {
         self.active()?;
         self.writes.check(Instant::now())?;
         self.enter_room(chat_id)?;
-        self.send_request("ACTION", winqt::action(chat_id, 1))?;
+        let action = match self.state.wire_link(chat_id)? {
+            Some(link) => winqt::action_open(chat_id, link),
+            None => winqt::action(chat_id, 1),
+        };
+        self.send_request("ACTION", action)?;
         self.pace(Instant::now(), delay)?;
         let id = self.state.msg_id_counter.get_or_insert_default().peek();
         let (_, reply) = self.write_request(build(id))?;
@@ -902,7 +987,7 @@ impl<S: TimedStream> Session<S> {
 
     /// Explicitly acknowledge a log in an open room, even with auto_read disabled.
     pub fn mark_read(&mut self, chat_id: i64, watermark: i64) -> Result<()> {
-        self.send_request("NOTIREAD", winqt::notiread(chat_id, watermark))?;
+        self.send_request("NOTIREAD", self.state.receipt(chat_id, watermark)?)?;
         self.state.read_through(chat_id, watermark);
         Ok(())
     }

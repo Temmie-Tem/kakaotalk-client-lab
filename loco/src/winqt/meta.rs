@@ -1,6 +1,6 @@
 //! Push metadata has its own revisions, independent of message edits and read cursors.
 
-use super::{display_text, int, narrow, MsgPush, Push};
+use super::{display_text, int, narrow, ChatLog, MemberFeed, Push};
 use crate::bson::{Document, Value};
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
@@ -147,14 +147,22 @@ impl Push {
         Ok(Self::ChatMeta { chat_id: int(body, "chatId")?, metas })
     }
 
-    pub(crate) fn feed(msg: &MsgPush) -> Result<Self> {
-        if msg.chat_log.kind != 0 {
+    pub(crate) fn feed(msg: &ChatLog) -> Result<Self> {
+        if msg.kind != 0 {
             return Err(Error::Malformed("FEED chatLog type"));
         }
-        let content: Json = serde_json::from_str(&msg.chat_log.message)
+        let content: Json = serde_json::from_str(&msg.message)
             .map_err(|_| Error::Malformed("FEED message"))?;
         let feed_type = narrow(number(&content["feedType"], "feedType")?, "feedType")?;
         let (chat_id, log_id) = (msg.chat_id, msg.log_id);
+        let member_feed = || MemberFeed::from_json(msg, feed_type, &content);
+        match feed_type {
+            4 => return Ok(Self::MemberJoined(member_feed()?)),
+            2 => return Ok(Self::MemberLeft(member_feed()?)),
+            6 => return Ok(Self::MemberKicked(member_feed()?)),
+            11 => return Ok(Self::MemberTypeChanged(member_feed()?)),
+            _ => (),
+        }
         if let (23, Some(event @ (1 | 2))) = (feed_type, content["eventType"].as_i64()) {
             return Ok(Self::BotChanged {
                 chat_id, log_id, added: event == 1,

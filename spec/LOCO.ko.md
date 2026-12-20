@@ -175,7 +175,7 @@
 
 [추정] GETMETAS는 `chatData.c`별로 받은 `mmr`이 로그인 전 저장값과 다른 방을 고른다. 저장값이 없으면 0으로 본다. `mmr`이 없으면 기존 값을 유지한다. MEMBER는 전체 DirectChat의 상대방, 본인과 설정에 등록한 사용자를 아는 사람으로 보고 나머지 `i` 원소만 방별로 보낸다. 방이 여러 개면 마지막 MEMBER에 GETTOKEN을 붙이고, 대상이 없으면 GETTOKEN만 보낸다.
 
-[추정] GETMETAS, 방별 MEMBER, MCHATLOGS는 요청할 목록이 비었을 때 생략한다. MEMBER와 MCHATLOGS에서 정수는 값마다 int32로 표현할 수 있으면 int32, 그 밖에는 int64를 쓴다. 이번 자료에는 작은 채팅 ID나 큰 멤버 ID, 0이 아닌 `sinces` 사례가 없다. GETMETAS의 채팅 ID는 기존 int64 인코딩을 유지한다.
+[추정] GETMETAS, 방별 MEMBER, MCHATLOGS는 요청할 목록이 비었을 때 생략한다. MEMBER와 MCHATLOGS에서 정수는 값마다 int32로 표현할 수 있으면 int32, 그 밖에는 int64를 쓴다. 로그인 직후 표본에는 작은 채팅 ID나 큰 멤버 ID, 0이 아닌 `sinces` 사례가 없다. 큰 멤버 ID는 24절에서 확인했다. GETMETAS의 채팅 ID는 기존 int64 인코딩을 유지한다.
 
 ### 8.2 동기화 상태
 
@@ -543,7 +543,29 @@
 
 [추정] `voteactive_*` 카드는 슬롯 번호순으로 빈 항목을 건너뛴다. 공지에는 제목과 마감 시각을 표시한다. 투표 참여는 웹 기능으로 구현 범위에서 제외한다(`winqt_poll.json` http.auth, http.vote).
 
-## 24. 미확인 사항
+## 24. 오픈채팅
+
+[관찰] 그룹 생성 CREATELINK(`lt=2`)의 응답은 `ol.li`(링크 ID, i64), `ol.lu`(초대 주소), `ol.olu`(방장), `chatRoom.chatId`, `chatRoom.type="OM"`을 담았다. MCHATLOGS(`sinces=[0]`)로 방장의 입장 공지를 받은 뒤 CHATONROOM을 보냈다. UPDATELINK는 참여 코드 `pc`를 포함한 설정 전체를 보내고 갱신된 `ol`을 받았다(`winqt_openchat.json` notes.create, notes.update).
+
+[관찰] 방장은 실제 계정 ID로, 상대는 실제 9자리 ID와 다른 19자리 오픈채팅 `userId`로 나타났다. 상대가 퇴장 후 다른 프로필로 재입장해도 ID는 같았다. 과거 공지도 현재 닉네임으로 표시됐다(`winqt_openchat.json` notes.open_user_id, notes.display).
+
+[관찰] `ptp`는 1 카카오톡 프로필, 2 오픈프로필이다. `mt`는 1 방장(`olu.lmt=1`), 2 일반 멤버, 4 부방장이다. 퇴장 후 재입장하면 부방장 권한이 사라졌다(`winqt_openchat.json` notes.profile_type, notes.member_type).
+
+| 동작 | [관찰] 요청·응답과 푸시 | 근거 |
+|---|---|---|
+| 방 열기 | CHATONROOM은 `chatId:i64, opt:i32, token:i32` 순서다. 응답은 `t="OM"`이며 두 요청에서 `opt=token=o`였다. 설정 변경 후 `otk`만 달라졌다. | `winqt_openchat.json` notes.create, notes.update, 패킷 30·51 |
+| 입장·퇴장 | NEWMEM의 `chatLog.type=0`, JSON `feedType=4`의 `members[]`에 `userId,nickName`이 왔다. 직후 MEMBER의 `memberIds`에 i64 ID를 보내 `nickName,mt,ptp`를 받았다. DELMEM은 `feedType=2, member`였다. | `winqt_openchat.json` notes.join, notes.leave |
+| 송수신 | ACTION(`chatId:i64, linkId:i32, type:1`) 뒤 일반 WRITE를 보냈다. WRITE 요청에는 링크 ID가 없고 응답에는 `authorNickname`이 있다. NOTIREAD 순서는 `chatId:i64, li:i32, notiRead:true, watermark:i64`다. 상대 SYNCACTION(`type=1`) 뒤 MSG에 `authorNickname, notiRead, li:i64`가 왔다. | `winqt_openchat.json` notes.write |
+| 부방장 지정 | SETMEMTYPE(`c,li,mids:[상대 ID],mts:[4]`) 응답에 `feedType=11, member`와 `mids,mts,pvs`가 왔다. | `winqt_openchat.json` notes.sub_host |
+| 내보내기·해제 | KICKMEM(`c,li,mid,r=false`) 응답에 `chatId,kid`와 `feedType=6, member`가 왔다. 재입장이 막혔고 KLDELITEM(`c,kid,li`)으로 해제 후 다시 입장했다. | `winqt_openchat.json` notes.kick, notes.unblock |
+
+[관찰] 관리 화면은 GET `https://open.kakao.com/c/link/settings`로 참여 조건과 카테고리를 조회했다. 내보내기 목록은 GET `open.kakao.com`의 `kickedMembers[]`로 받았다. 목록의 경로는 표본에 없다(`winqt_openchat.json` http.link_settings, http.kicked_list).
+
+[추정] 구현은 방별로 종류·링크 ID·멤버를 저장하고 표시할 때 ID로 닉네임을 찾는다. NEWMEM마다 새 ID를 한 번만 조회하며 MEMBER 원소가 i32 범위를 벗어나면 i64를 쓴다. SYNCACTION은 입력 표시로만 쓴다(`winqt_openchat.json` notes.join, notes.display, notes.write, `winqt_bot.json` notes.bot_add).
+
+[추정] OM의 `opt`는 명시값이 없으면 방 토큰을 쓴다. 표본의 두 번의 방 열기에서 SYNCMSG가 없어 OM 자동 동기화 타이머는 시작하지 않는다. 다른 방이나 재접속에서도 이 규칙이 맞는지는 미확인이다(`winqt_openchat.json` notes.create, notes.write, 패킷 30·51).
+
+## 25. 미확인 사항
 
 - [관찰] `X-VC`의 생성 방식과 다른 빌드·설치·계정에서의 변화는 기록에 없다.
 - [추정] GETCONF 또는 booking을 호출하는 조건, 경로 캐시가 없을 때의 동작은 미확인이다.

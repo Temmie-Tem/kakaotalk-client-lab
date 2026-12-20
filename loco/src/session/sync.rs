@@ -203,6 +203,7 @@ pub struct BotList {
 pub struct SyncState {
     pub last_log_id: BTreeMap<i64, i64>,
     pub meta_revision: BTreeMap<i64, i64>,
+    pub rooms: BTreeMap<i64, super::RoomInfo>,
     pub room_tokens: BTreeMap<i64, i32>,
     pub read_watermarks: BTreeMap<i64, i64>,
     pub msg_id_counter: Option<MsgIdCounter>,
@@ -261,13 +262,18 @@ impl SyncState {
         previous: &Self,
         mut known: HashSet<i64>,
     ) -> Result<LoginPlan> {
+        self.room_list(login)?;
         let mut plan = LoginPlan::default();
         let mut candidates = Vec::new();
         for entry in array(login, "chatDatas")? {
             let Value::Document(chat) = entry else {
                 return Err(Error::Malformed("chatDatas"));
             };
-            let id = positive(chat, "c")?;
+            let id = if chat.get("c").is_some() {
+                positive(chat, "c")?
+            } else {
+                positive(chat, "chatId")?
+            };
             plan.chat_ids.push(id);
             // Always request the pre-login cursor, even if a push just advanced it.
             plan.sinces.push(previous.last_log(id));
@@ -294,7 +300,7 @@ impl SyncState {
                     _ => Err(Error::Malformed("chatData.i")),
                 })
                 .collect::<Result<Vec<_>>>()?;
-            if matches!(chat.get("t"), Some(Value::String(t)) if t == "DirectChat") {
+            if self.chat_kind(id) == Some(super::ChatKind::Direct) {
                 known.extend(users);
             } else {
                 candidates.push((id, users));
@@ -322,6 +328,7 @@ impl SyncState {
                 if let Some(feed) = log.feed().filter(|f| f.feed_type == 25) {
                     edits.push((log.chat_id, feed));
                 }
+                self.history_member(&log);
                 self.recent_logs.remember(log);
             }
         }

@@ -136,6 +136,9 @@ fn all_server_replies_and_pushes_match() {
                     no_seen: false,
                     silence: false,
                     push_alert: None,
+                    author_nickname: None,
+                    noti_read: None,
+                    link_id: None,
                 })
             }
             _ => panic!("unhandled push {method}"),

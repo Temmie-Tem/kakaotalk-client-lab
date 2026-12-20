@@ -9,6 +9,7 @@ mod flat_json;
 mod forward;
 mod media;
 mod meta;
+mod openchat;
 mod reaction;
 mod readstate;
 mod reply;
@@ -26,6 +27,7 @@ pub use forward::{forward, try_forward, write_share, ForwardReply};
 pub(crate) use forward::validate_forward_type;
 pub use media::{mship, ship, writemedia_file, writemedia_photos, MediaInfo, UploadedPhoto};
 pub use meta::{Bot, BotUser, ChatMeta, MyReaction, Reaction};
+pub use openchat::*;
 pub use reaction::{reaction_add, reaction_remove, ReactionRequest};
 pub use readstate::{syncmsg, ChatOnRoomReply, SyncMsgReply};
 pub use reply::{write_reply, Reply, ReplySource};
@@ -213,17 +215,25 @@ pub(crate) fn kind(doc: &Document) -> Result<i32> {
 }
 
 fn text(doc: &Document, key: &'static str) -> Result<String> {
+    Ok(optional_text(doc, key)?.unwrap_or_default())
+}
+
+fn optional_text(doc: &Document, key: &'static str) -> Result<Option<String>> {
     match doc.get(key) {
-        Some(Value::String(s)) => Ok(s.clone()),
-        None | Some(Value::Null) => Ok(String::new()),
+        Some(Value::String(s)) => Ok(Some(s.clone())),
+        None | Some(Value::Null) => Ok(None),
         _ => Err(Error::Malformed(key)),
     }
 }
 
 fn flag(doc: &Document, key: &'static str) -> Result<bool> {
+    Ok(optional_flag(doc, key)?.unwrap_or(false))
+}
+
+fn optional_flag(doc: &Document, key: &'static str) -> Result<Option<bool>> {
     match doc.get(key) {
-        Some(Value::Bool(b)) => Ok(*b),
-        None | Some(Value::Null) => Ok(false),
+        Some(Value::Bool(b)) => Ok(Some(*b)),
+        None | Some(Value::Null) => Ok(None),
         _ => Err(Error::Malformed(key)),
     }
 }
@@ -324,6 +334,9 @@ pub struct MsgPush {
     pub no_seen: bool,
     pub silence: bool,
     pub push_alert: Option<bool>,
+    pub author_nickname: Option<String>,
+    pub noti_read: Option<bool>,
+    pub link_id: Option<i64>,
 }
 
 impl MsgPush {
@@ -339,11 +352,10 @@ impl MsgPush {
             chat_log,
             no_seen: flag(doc, "noSeen")?,
             silence: flag(doc, "silence")?,
-            push_alert: match doc.get("pushAlert") {
-                Some(Value::Bool(b)) => Some(*b),
-                None | Some(Value::Null) => None,
-                _ => return Err(Error::Malformed("pushAlert")),
-            },
+            author_nickname: optional_text(doc, "authorNickname")?,
+            link_id: optional_int(doc, "li")?,
+            noti_read: optional_flag(doc, "notiRead")?,
+            push_alert: optional_flag(doc, "pushAlert")?,
         })
     }
 }
@@ -470,6 +482,10 @@ pub enum Push {
     /// Identified by the session using its own account ID.
     SelfDecUnread(DecUnread),
     SyncAction(SyncAction),
+    MemberJoined(MemberFeed),
+    MemberLeft(MemberFeed),
+    MemberKicked(MemberFeed),
+    MemberTypeChanged(MemberFeed),
     Reactions {
         chat_id: i64,
         log_id: i64,
@@ -498,7 +514,11 @@ impl Push {
                 Self::Other { method: method.into(), body }
             }
             "CHGMOMETAS" => Self::chat_meta(&body)?,
-            "FEED" => Self::feed(&MsgPush::parse(&body)?)?,
+            "NEWMEM" => Self::MemberJoined(MemberFeed::parse(&ChatLog::from_row(&body)?, 4)?),
+            "DELMEM" => Self::MemberLeft(MemberFeed::parse(&ChatLog::from_row(&body)?, 2)?),
+            "KICKMEM" => Self::MemberKicked(KickMemReply::parse(&body)?.feed),
+            "SETMEMTYPE" => Self::MemberTypeChanged(SetMemTypeReply::parse(&body)?.feed),
+            "FEED" => Self::feed(&ChatLog::from_row(&body)?)?,
             "MSG" => Self::Msg(MsgPush::parse(&body)?),
             "SYNCMODMSG" => Self::SyncModMsg(ModifyMsgReply::push(&body)?),
             "SYNCDLMSG" => Self::SyncDlMsg(DeleteMsgReply::push(&body)?),

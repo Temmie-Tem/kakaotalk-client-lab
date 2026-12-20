@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use loco::bson::Value;
 use loco::profile::WIN_QT;
-use loco::session::{Session, SessionConfig};
+use loco::session::{Session, SessionConfig, SyncState};
 use loco::winqt::{display_text, display_url, validate_text, CallKind, EmoticonKind, EmoticonSpec, Push};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -78,6 +78,16 @@ fn mode() -> Result<Mode> {
     }
 }
 
+fn show_members(state: &SyncState, tag: &str, feed: loco::winqt::MemberFeed) {
+    let chat = feed.chat_log.chat_id;
+    for member in feed.members {
+        let name = state.nickname(chat, member.user_id).unwrap_or(&member.nickname);
+        let role = member.mt.map(|mt| format!(" mt={mt}")).unwrap_or_default();
+        println!("{tag} chat_id={chat} {} ({}){role}",
+            display_text(name).escape_debug(), member.user_id);
+    }
+}
+
 fn run(session: &mut Session, mode: Mode, path: &Path, user: i64) -> Result<()> {
     let (listen, open) = match mode {
         Mode::Renew => unreachable!("renewal is HTTP only"),
@@ -130,6 +140,9 @@ fn run(session: &mut Session, mode: Mode, path: &Path, user: i64) -> Result<()> 
         match session.next_event(left)? {
             None => break,
             Some(Push::Msg(msg)) => {
+                if let Some(name) = session.sync_state().nickname(msg.chat_id, msg.chat_log.author_id) {
+                    print!("[{}] ", display_text(name).escape_debug());
+                }
                 if msg.push_alert == Some(false) {
                     print!("(no alert) ");
                 }
@@ -173,7 +186,6 @@ fn run(session: &mut Session, mode: Mode, path: &Path, user: i64) -> Result<()> 
                         msg.chat_id, msg.chat_log.author_id, msg.chat_log.kind, display_text(&msg.chat_log.message)
                     );
                 }
-                state::save(path, user, session.sync_state())?;
             }
             Some(Push::Reactions { chat_id, log_id, revision, reactions, mine }) => {
                 let labels = reactions.iter().map(|rx| {
@@ -182,54 +194,64 @@ fn run(session: &mut Session, mode: Mode, path: &Path, user: i64) -> Result<()> 
                 }).collect::<Vec<_>>();
                 let own = mine.map_or(String::new(), |items| format!(" mine={}", items.len()));
                 println!("[reaction] chat_id={chat_id} log_id={log_id} r{revision} [{}]{own}", labels.join(", "));
-                state::save(path, user, session.sync_state())?;
             }
             Some(Push::Bots { chat_id, bots, revision, .. }) => {
                 println!("[bots] chat_id={chat_id} r{revision} count={}", bots.len());
-                state::save(path, user, session.sync_state())?;
             }
             Some(Push::BotChanged { chat_id, added, bot, by, .. }) => {
                 let tag = if added { "[bot+]" } else { "[bot-]" };
                 println!("{tag} chat_id={chat_id} {} ({}) by {} ({})",
                     display_text(&bot.nick).escape_debug(), bot.user_id,
                     display_text(&by.nick).escape_debug(), by.user_id);
-                state::save(path, user, session.sync_state())?;
             }
             Some(Push::Notice { chat_id, log_id, web_link }) => {
                 println!("[notice] chat_id={chat_id} log_id={log_id} {}", display_url(&web_link).escape_debug());
-                state::save(path, user, session.sync_state())?;
             }
             Some(Push::Feed { chat_id, log_id, feed_type }) => {
                 println!("[feed] chat_id={chat_id} log_id={log_id} type={feed_type}");
-                state::save(path, user, session.sync_state())?;
             }
             Some(Push::ChatMeta { chat_id, metas }) => {
                 for meta in metas {
                     println!("[meta] chat_id={chat_id} {}", meta.summary().escape_debug());
                 }
+                continue;
             }
             Some(Push::SyncModMsg(edit)) => {
                 let log = edit.modified_chat_log;
                 if edit.feed.feed_type == 25 && log.kind != 51 {
                     println!("[edited r{}] {}", log.revision, display_text(&log.message).escape_debug());
                 }
-                state::save(path, user, session.sync_state())?;
             }
             Some(Push::SyncDlMsg(delete)) => {
                 if delete.feed.feed_type == 14 {
                     println!("[deleted {}]", delete.feed.log_id);
                 }
-                state::save(path, user, session.sync_state())?;
             }
             Some(Push::SelfDecUnread(read)) => {
                 println!("push DECUNREAD (own device) chat_id={}", read.chat_id);
-                state::save(path, user, session.sync_state())?;
             }
-            Some(Push::DecUnread(_)) => println!("push DECUNREAD"),
-            Some(Push::SyncAction(_)) => println!("push SYNCACTION"),
+            Some(Push::DecUnread(_)) => {
+                println!("push DECUNREAD");
+                continue;
+            }
+            Some(Push::SyncAction(action)) => {
+                let name = session.sync_state().nickname(action.chat_id, action.user_id).unwrap_or("");
+                let tag = if action.kind == 1 { "[typing]" } else { "[activity]" };
+                println!("{tag} chat_id={} {} ({}) type={}", action.chat_id,
+                    display_text(name).escape_debug(), action.user_id, action.kind);
+                continue;
+            }
+            Some(Push::MemberJoined(f)) => show_members(session.sync_state(), "[join]", f),
+            Some(Push::MemberLeft(f)) => show_members(session.sync_state(), "[leave]", f),
+            Some(Push::MemberKicked(f)) => show_members(session.sync_state(), "[kick]", f),
+            Some(Push::MemberTypeChanged(f)) => show_members(session.sync_state(), "[role]", f),
             // Session stops on KICKOUT or CHANGESVR, even during a request.
-            Some(Push::Other { method, .. }) => println!("push {method}"),
+            Some(Push::Other { method, .. }) => {
+                println!("push {method}");
+                continue;
+            }
         }
+        state::save(path, user, session.sync_state())?;
     }
     if let Some(id) = open {
         session.close_room(id);

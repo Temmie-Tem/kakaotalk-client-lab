@@ -5,7 +5,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufReader, BufWriter, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-use loco::session::{BotList, MsgIdCounter, ReactionState, SyncState};
+use loco::session::{BotList, MsgIdCounter, ReactionState, RoomInfo, SyncState};
 use loco::winqt::ChatLog;
 
 // Load owned values, but borrow the maps and logs when writing a snapshot.
@@ -16,12 +16,15 @@ struct SavedState<
     Tokens = BTreeMap<i64, i32>,
     Rx = ReactionState,
     Bots = BTreeMap<i64, BotList>,
+    Rooms = BTreeMap<i64, RoomInfo>,
 > {
     user_id: i64,
     last_log_id: Ids,
     meta_revision: Ids,
     #[serde(default)]
     room_tokens: Tokens,
+    #[serde(default)]
+    rooms: Rooms,
     #[serde(default)]
     read_watermarks: Ids,
     #[serde(default)]
@@ -59,6 +62,7 @@ pub fn load(path: &Path, user: i64) -> io::Result<SyncState> {
         last_log_id: data.last_log_id,
         meta_revision: data.meta_revision,
         room_tokens: data.room_tokens,
+        rooms: data.rooms,
         bots: data.bots,
         read_watermarks: data.read_watermarks,
         ..Default::default()
@@ -72,7 +76,13 @@ pub fn load(path: &Path, user: i64) -> io::Result<SyncState> {
     for (chat, log, update) in data.reactions {
         state.recent_logs.update_reactions(chat, log, update);
     }
-    if state.bots.iter().any(|(&chat, list)| {
+    if state.rooms.iter().any(|(&chat, room)| {
+        chat <= 0 || room.link_id.is_some_and(|id| id <= 0)
+            || room.members.iter().any(|(&id, member)| {
+                id <= 0 || member.profile.user_id != id || member.last_join_id < 0
+                    || member.last_log_id < member.last_join_id
+            })
+    }) || state.bots.iter().any(|(&chat, list)| {
         chat <= 0 || list.revision < 0 || list.bots.iter().any(|b| b.pid <= 0 || b.uid <= 0)
     }) || state.room_tokens.keys().any(|&id| id <= 0)
         || state.last_log_id.iter().chain(&state.meta_revision).chain(&state.read_watermarks)
@@ -99,6 +109,7 @@ pub fn save(path: &Path, user: i64, state: &SyncState) -> io::Result<()> {
             last_log_id: &state.last_log_id,
             meta_revision: &state.meta_revision,
             room_tokens: &state.room_tokens,
+            rooms: &state.rooms,
             bots: &state.bots,
             read_watermarks: &state.read_watermarks,
             next_msg_id: state.msg_id_counter.map(MsgIdCounter::peek),
