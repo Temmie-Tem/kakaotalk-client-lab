@@ -1,4 +1,4 @@
-//! RFC 7541. The encoder never adds entries to the peer's dynamic table.
+//! RFC 7541. Only the origin's :authority is indexed on outbound streams.
 use super::MAX_METADATA;
 use crate::{Error, Result};
 use std::{collections::VecDeque, sync::LazyLock};
@@ -58,6 +58,53 @@ pub(super) fn encode(out: &mut Vec<u8>, name: &str, value: &str) {
         literal(out, name);
     }
     literal(out, value);
+}
+
+/// The connection is bound to a single host. Keep at most one entry (62),
+/// never credentials, paths or arbitrary user headers.
+pub(super) struct Encoder {
+    capacity: usize,
+    resize: bool,
+    authority: Option<String>,
+}
+
+impl Encoder {
+    const AUTHORITY_COST: usize = 32 + ":authority".len();
+
+    pub(super) fn new() -> Self {
+        Self { capacity: 4096, resize: false, authority: None }
+    }
+
+    pub(super) fn limit(&mut self, limit: usize) {
+        // We need no extra capacity if the peer later raises its limit.
+        if limit < self.capacity {
+            self.capacity = limit;
+            self.resize = true;
+            if self.authority.as_ref().is_some_and(|h| h.len() + Self::AUTHORITY_COST > limit) {
+                self.authority = None;
+            }
+        }
+    }
+
+    pub(super) fn prefix(&mut self, method: &str, host: &str) -> Vec<u8> {
+        let mut out = Vec::new();
+        if self.resize {
+            integer(&mut out, 32, 31, self.capacity);
+            self.resize = false;
+        }
+        encode(&mut out, ":method", method);
+        encode(&mut out, ":scheme", "https");
+        if self.authority.as_deref() == Some(host) {
+            integer(&mut out, 128, 127, STATIC.len() + 1);
+        } else if self.authority.is_none() && host.len() + Self::AUTHORITY_COST <= self.capacity {
+            out.push(0x41); // incremental indexing, static name 1
+            literal(&mut out, host);
+            self.authority = Some(host.into());
+        } else {
+            encode(&mut out, ":authority", host);
+        }
+        out
+    }
 }
 
 // Appendix B in symbol order, including EOS. Canonical codes are assigned

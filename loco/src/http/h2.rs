@@ -1,7 +1,13 @@
-//! One request on stream 1 of a fresh connection. No push, retry or reuse.
+//! Blocking HTTP/2 with one active stream per connection and no server push.
 use super::{hpack, valid_field, Request, Response, MAX_BODY, MAX_METADATA};
 use crate::{Error, Result};
-use std::io::{Read, Write};
+use crate::transport::{verified_tls, TimedStream};
+use rustls::{ClientConnection, RootCertStore, StreamOwned};
+use std::io::{BufRead, ErrorKind, Read, Write};
+use std::time::{Duration, Instant};
+
+// [추정] Retire idle connections on the next use after five minutes.
+const IDLE: Duration = Duration::from_secs(300);
 
 const BAD: Error = Error::Malformed("HTTP/2");
 const FRAME: usize = 16384;
@@ -28,10 +34,9 @@ fn regular(key: &str, value: &str) -> bool {
 
 pub(super) fn headers(r: &Request<'_>) -> Result<Vec<u8>> {
     let mut out = Vec::new();
-    // [추정] Pseudo-header order is invisible through the proxy.
-    for (key, value) in [(":method", r.method), (":scheme", "https"), (":authority", r.host), (":path", r.path)] {
-        hpack::encode(&mut out, key, value);
-    }
+    // Validate before dialing. The connection supplies the HPACK prefix
+    // (:method, :scheme, :authority) after processing peer settings.
+    hpack::encode(&mut out, ":path", r.path);
     let mut has_length = false;
     for &(key, ref value) in &r.headers {
         if !regular(key, value) || key == "host" { return Err(BAD); }
@@ -41,7 +46,9 @@ pub(super) fn headers(r: &Request<'_>) -> Result<Vec<u8>> {
         }
         hpack::encode(&mut out, key, value);
     }
-    if out.len() > MAX_METADATA { return Err(Error::BufferTooLarge); }
+    // Reserve the literal authority and bounded integer prefixes for the
+    // table size update, method, scheme, name index and value length.
+    if out.len() + r.host.len() + 16 > MAX_METADATA { return Err(Error::BufferTooLarge); }
     Ok(out)
 }
 
@@ -68,14 +75,31 @@ struct Frame {
 }
 
 impl Frame {
-    fn read(io: &mut impl Read) -> Result<Self> {
-        let mut head = [0; 9];
-        io.read_exact(&mut head)?;
-        let len = (word(&head) >> 8) as usize;
-        if len > FRAME { return Err(BAD); }
-        let mut data = vec![0; len];
-        io.read_exact(&mut data)?;
-        Ok(Self { kind: head[3], flags: head[4], stream: word(&head[5..]) & 0x7fff_ffff, data })
+    // Preserve partial frames when the idle probe times out mid-record.
+    fn read(io: &mut impl BufRead, pending: &mut Vec<u8>) -> Result<Self> {
+        loop {
+            let needed = if pending.len() < 9 {
+                9
+            } else {
+                let len = (word(pending) >> 8) as usize;
+                if len > FRAME { return Err(BAD); }
+                if pending.len() == 9 + len { break; }
+                9 + len
+            };
+            let buf = io.fill_buf()?;
+            if buf.is_empty() { return Err(Error::Io(ErrorKind::UnexpectedEof)); }
+            let n = buf.len().min(needed - pending.len());
+            pending.extend_from_slice(&buf[..n]);
+            io.consume(n);
+        }
+        let frame = Self {
+            kind: pending[3],
+            flags: pending[4],
+            stream: word(&pending[5..]) & 0x7fff_ffff,
+            data: pending[9..].to_vec(),
+        };
+        pending.clear();
+        Ok(frame)
     }
 
     fn payload(&self) -> Result<&[u8]> {
@@ -90,12 +114,12 @@ impl Frame {
         Ok(data)
     }
 
-    fn block(&self, io: &mut impl Read) -> Result<Vec<u8>> {
+    fn block(&self, io: &mut impl BufRead, pending: &mut Vec<u8>) -> Result<Vec<u8>> {
         let mut block = self.payload()?.to_vec();
         let mut flags = self.flags;
         while flags & END_HEADERS == 0 {
-            let next = Self::read(io)?;
-            if next.kind != CONTINUATION || next.stream != 1 { return Err(BAD); }
+            let next = Self::read(io, pending)?;
+            if next.kind != CONTINUATION || next.stream != self.stream { return Err(BAD); }
             if block.len() + next.data.len() > MAX_METADATA { return Err(Error::BufferTooLarge); }
             block.extend(next.data);
             flags = next.flags;
@@ -109,6 +133,8 @@ struct Peer {
     stream: i64,
     initial: i64,
     frame: usize,
+    blocked: bool,
+    encoder: hpack::Encoder,
 }
 
 impl Peer {
@@ -118,6 +144,8 @@ impl Peer {
         for item in items {
             let value = word(&item[2..]);
             match u16::from_be_bytes([item[0], item[1]]) {
+                1 => self.encoder.limit(value as usize),
+                3 => self.blocked = value == 0,
                 2 if value > 1 => return Err(BAD),
                 4 => {
                     let n = i64::from(value);
@@ -136,7 +164,7 @@ impl Peer {
     }
 
     fn update(&mut self, stream: u32, data: &[u8]) -> Result<()> {
-        if data.len() != 4 || stream > 1 { return Err(BAD); }
+        if data.len() != 4 { return Err(BAD); }
         let delta = i64::from(word(data)) & MAX_WINDOW;
         let window = if stream == 0 { &mut self.connection } else { &mut self.stream };
         *window += delta;
@@ -144,11 +172,11 @@ impl Peer {
         Ok(())
     }
 
-    fn write_data(&mut self, io: &mut impl Write, body: &mut &[u8]) -> Result<()> {
+    fn write_data(&mut self, io: &mut impl Write, id: u32, body: &mut &[u8]) -> Result<()> {
         while !body.is_empty() && self.connection > 0 && self.stream > 0 {
             let n = self.frame.min(body.len()).min(self.connection.min(self.stream) as usize);
             let chunk = body.split_off(..n).unwrap();
-            send(io, DATA, if body.is_empty() { END_STREAM } else { 0 }, 1, chunk)?;
+            send(io, DATA, if body.is_empty() { END_STREAM } else { 0 }, id, chunk)?;
             self.connection -= n as i64;
             self.stream -= n as i64;
         }
@@ -193,81 +221,204 @@ fn finish(response: Response) -> Result<Response> {
     Ok(response)
 }
 
-fn start(io: &mut impl Write, headers: &[u8], empty: bool) -> Result<()> {
-    io.write_all(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")?;
-    // [추정] Disable push, retain the RFC defaults for all other settings.
-    send(io, SETTINGS, 0, 0, &[0, 2, 0, 0, 0, 0])?;
+fn send_headers(io: &mut impl Write, id: u32, headers: &[u8], empty: bool) -> Result<()> {
     let mut parts = headers.chunks(FRAME).peekable();
     let mut kind = HEADERS;
     while let Some(chunk) = parts.next() {
         let mut flags = if parts.peek().is_none() { END_HEADERS } else { 0 };
         if kind == HEADERS && empty { flags |= END_STREAM; }
-        send(io, kind, flags, 1, chunk)?;
+        send(io, kind, flags, id, chunk)?;
         kind = CONTINUATION;
     }
     Ok(())
 }
 
-pub(super) fn exchange(io: &mut (impl Read + Write), headers: &[u8], mut body: &[u8]) -> Result<Response> {
-    start(io, headers, body.is_empty())?;
-    // Wait for the initial peer SETTINGS before sending DATA. Later window
-    // reductions may leave the stream in debt until another WINDOW_UPDATE.
-    let mut peer = Peer { connection: 65535, stream: 65535, initial: 65535, frame: FRAME };
-    let mut decoder = hpack::Decoder::new(4096);
-    let mut response = Response { status: 0, headers: vec![], body: vec![] };
-    let mut first = true;
-    let mut acked = false;
-    loop {
+pub(super) struct Connection<S: Read + Write> {
+    io: StreamOwned<ClientConnection, S>,
+    pending: Vec<u8>,
+    peer: Peer,
+    decoder: hpack::Decoder,
+    acked: bool,
+    next: u32,
+    draining: bool,
+    broken: bool,
+    last_used: Instant,
+}
+
+impl<S: Read + Write> Connection<S> {
+    pub(super) fn open(stream: S, host: &str, roots: Option<RootCertStore>) -> Result<Self> {
+        let mut io = verified_tls(stream, host.into(), roots, vec![b"h2".to_vec()]).map_err(|e| {
+            use rustls::{AlertDescription, Error as TlsError};
+            let reason = e.get_ref().and_then(|cause| cause.downcast_ref::<TlsError>());
+            if matches!(reason, Some(TlsError::AlertReceived(AlertDescription::NoApplicationProtocol)
+                | TlsError::NoApplicationProtocol))
+            {
+                Error::H2Required
+            } else {
+                Error::from(e)
+            }
+        })?;
+        if io.conn.alpn_protocol() != Some(b"h2") { return Err(Error::H2Required); }
+        io.write_all(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")?;
+        // [추정] Disable push, retain the RFC defaults for all other settings.
+        send(&mut io, SETTINGS, 0, 0, &[0, 2, 0, 0, 0, 0])?;
         io.flush()?;
-        let f = Frame::read(io)?;
-        let data = &f.data;
-        if first && f.kind != GOAWAY && (f.kind != SETTINGS || f.flags & ACK != 0) {
+        let mut conn = Self {
+            io,
+            pending: Vec::new(),
+            peer: Peer {
+                connection: 65535, stream: 65535, initial: 65535, frame: FRAME,
+                blocked: false, encoder: hpack::Encoder::new(),
+            },
+            decoder: hpack::Decoder::new(4096),
+            acked: false,
+            next: 1,
+            draining: false,
+            broken: false,
+            last_used: Instant::now(),
+        };
+        let first = Frame::read(&mut conn.io, &mut conn.pending)?;
+        if first.kind != GOAWAY && (first.kind != SETTINGS || first.flags & ACK != 0) {
             return Err(BAD);
         }
-        first = false;
-        let end = f.flags & END_STREAM != 0;
+        conn.control(first, None)?;
+        conn.io.flush()?;
+        Ok(conn)
+    }
+
+    pub(super) fn retired(&self) -> bool {
+        self.broken || self.draining || self.next > 0x7fff_ffff
+    }
+
+    // With no active stream, late window updates and resets on closed streams
+    // are harmless. Peer SETTINGS still change the next stream's initial credit.
+    fn control(&mut self, f: Frame, active: Option<u32>) -> Result<()> {
+        let data = &f.data;
+        let closed = f.stream % 2 == 1 && f.stream < self.next && Some(f.stream) != active;
         match (f.kind, f.stream) {
             (SETTINGS, 0) => {
                 if f.flags & ACK != 0 {
-                    if acked || !data.is_empty() { return Err(BAD); }
-                    acked = true;
+                    if self.acked || !data.is_empty() { return Err(BAD); }
+                    self.acked = true;
                 } else {
-                    peer.settings(data)?;
-                    send(io, SETTINGS, ACK, 0, &[])?;
+                    if active.is_none() { self.peer.stream = self.peer.initial; }
+                    self.peer.settings(data)?;
+                    send(&mut self.io, SETTINGS, ACK, 0, &[])?;
                 }
             }
-            (WINDOW, id) => peer.update(id, data)?,
+            (WINDOW | RESET, _) if closed && data.len() == 4 => (),
+            (WINDOW, id) if id == 0 || active == Some(id) => self.peer.update(id, data)?,
             (PING, 0) if data.len() == 8 => {
-                if f.flags & ACK == 0 { send(io, PING, ACK, 0, data)?; }
+                if f.flags & ACK == 0 { send(&mut self.io, PING, ACK, 0, data)?; }
             }
-            (RESET, 1) if data.len() == 4 => return Err(Error::H2Reset(word(data))),
+            (RESET, id) if active == Some(id) && data.len() == 4 => {
+                return Err(Error::H2Reset(word(data)));
+            }
             (GOAWAY, 0) if data.len() >= 8 => {
+                self.draining = true;
                 let code = word(&data[4..]);
-                // A graceful shutdown may still finish stream 1.
-                if word(data) & 0x7fff_ffff == 0 || code != 0 {
+                let last = word(data) & 0x7fff_ffff;
+                // Never create another stream after GOAWAY. A graceful peer
+                // may still finish an already accepted request.
+                if code != 0 || active.is_none_or(|id| id > last) {
                     return Err(Error::H2GoAway(code));
                 }
             }
-            (HEADERS, 1) => {
-                receive_headers(&mut decoder, &f.block(io)?, &mut response, end)?;
-                if end { return finish(response); }
-            }
-            (DATA, 1) if !matches!(response.status, 0 | 204 | 304) => {
-                let payload = f.payload()?;
-                if payload.len() > MAX_BODY - response.body.len() { return Err(Error::BodyTooLarge); }
-                response.body.extend_from_slice(payload);
-                if !data.is_empty() {
-                    // Padding also consumes flow-control credit.
-                    let update = (data.len() as u32).to_be_bytes();
-                    send(io, WINDOW, 0, 0, &update)?;
-                    if !end { send(io, WINDOW, 0, 1, &update)?; }
-                }
-                if end { return finish(response); }
-            }
             (PRIORITY, 1..) if data.len() == 5 => (),
-            (DATA | HEADERS | PRIORITY | RESET | SETTINGS | PUSH_PROMISE | PING | GOAWAY | CONTINUATION, _) => return Err(BAD),
+            (DATA | HEADERS | PRIORITY | RESET | SETTINGS | PUSH_PROMISE | PING | GOAWAY | WINDOW | CONTINUATION, _) => return Err(BAD),
             _ => (), // Unknown extension frame.
         }
-        peer.write_data(io, &mut body)?;
+        Ok(())
+    }
+
+    pub(super) fn request(&mut self, request: &Request<'_>, headers: &[u8]) -> Result<Response> {
+        let result = self.exchange(request, headers);
+        self.last_used = Instant::now();
+        self.broken = !matches!(result, Ok(_) | Err(Error::H2Reset(_)));
+        result
+    }
+
+    fn exchange(&mut self, request: &Request<'_>, headers: &[u8]) -> Result<Response> {
+        while self.peer.blocked {
+            let f = Frame::read(&mut self.io, &mut self.pending)?;
+            self.control(f, None)?;
+            self.io.flush()?;
+        }
+        let id = self.next;
+        self.next += 2;
+        self.peer.stream = self.peer.initial;
+        let mut body = request.body.as_slice();
+        let mut block = self.peer.encoder.prefix(request.method, request.host);
+        block.extend_from_slice(headers);
+        send_headers(&mut self.io, id, &block, body.is_empty())?;
+        let mut response = Response { status: 0, headers: vec![], body: vec![] };
+        loop {
+            self.peer.write_data(&mut self.io, id, &mut body)?;
+            self.io.flush()?;
+            let f = Frame::read(&mut self.io, &mut self.pending)?;
+            let end = f.flags & END_STREAM != 0;
+            match f.kind {
+                HEADERS if f.stream == id => {
+                    let block = f.block(&mut self.io, &mut self.pending)?;
+                    receive_headers(&mut self.decoder, &block, &mut response, end)?;
+                }
+                DATA if f.stream == id && !matches!(response.status, 0 | 204 | 304) => {
+                    let payload = f.payload()?;
+                    if payload.len() > MAX_BODY - response.body.len() { return Err(Error::BodyTooLarge); }
+                    response.body.extend_from_slice(payload);
+                    if !f.data.is_empty() {
+                        // Restore credit immediately, including padding and
+                        // connection credit for the last DATA of every stream.
+                        let update = (f.data.len() as u32).to_be_bytes();
+                        send(&mut self.io, WINDOW, 0, 0, &update)?;
+                        if !end { send(&mut self.io, WINDOW, 0, id, &update)?; }
+                    }
+                }
+                _ => {
+                    self.control(f, Some(id))?;
+                    continue;
+                }
+            }
+            if end {
+                if !body.is_empty() {
+                    // Early final response while our send window was blocked.
+                    send(&mut self.io, RESET, 0, id, &0u32.to_be_bytes())?;
+                }
+                self.io.flush()?;
+                return finish(response);
+            }
+        }
+    }
+}
+
+impl<S: TimedStream> Connection<S> {
+    pub(super) fn reusable(&mut self) -> bool {
+        if self.retired() || self.last_used.elapsed() > IDLE { return false; }
+        let result = self.drain();
+        let restored = self.io.sock.set_read_timeout(Some(super::TIMEOUT));
+        self.broken = result.is_err() || restored.is_err();
+        !self.retired()
+    }
+
+    fn drain(&mut self) -> Result<()> {
+        self.io.sock.set_read_timeout(Some(Duration::from_millis(2)))?;
+        loop {
+            match Frame::read(&mut self.io, &mut self.pending) {
+                Err(Error::Io(ErrorKind::WouldBlock | ErrorKind::TimedOut)) => return Ok(()),
+                frame => self.control(frame?, None)?,
+            }
+            self.io.flush()?;
+        }
+    }
+}
+
+impl<S: Read + Write> Drop for Connection<S> {
+    fn drop(&mut self) {
+        if !self.broken {
+            // Push is disabled, so we processed no peer-initiated streams.
+            let _ = send(&mut self.io, GOAWAY, 0, 0, &[0; 8]);
+        }
+        self.io.conn.send_close_notify();
+        let _ = self.io.flush();
     }
 }

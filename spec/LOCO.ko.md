@@ -514,7 +514,10 @@
 ### 18.1. HTTP 전송과 업로드 결과 연결
 
 - [관찰] talk-pilsner는 HTTP/2, Kage 업로드는 HTTP/1.1이다. 일반 헤더는 `accept: */*`, 본문이 있으면 `content-type`, `authorization: <access_token>-<duuid>`, `talk-agent: win_qt/<appVer>`, `talk-language: ko`, 본문이 있으면 `content-length` 순이다. rx/do는 본문이 비어 있다. User-Agent와 Accept-Encoding은 없었다(`winqt_upload.json` pilsner_headers, upload).
-- [추정] 구현은 talk-pilsner와 talkboard에 ALPN `h2`만 제시하고 협상 실패 시 중단한다. 연결마다 스트림 1을 쓰며 SETTINGS는 `ENABLE_PUSH=0` 외 기본값, 의사 헤더 순서는 `:method, :scheme, :authority, :path`로 정했다. 프록시 기록으로 공식 설정과 순서를 확인할 수 없다(`winqt_upload.json` notes.unknown). katalk 토큰 갱신과 Kage 업로드는 HTTP/1.1을 유지한다.
+- [관찰] 2026-12-21 공식 win_qt는 세션 내내 talk-pilsner HTTP/2 연결 하나로 이모티콘·채팅 로그 메타 조회와 prepare 등을 처리했다. Kage 업로드와 WRITEMEDIA 이후에도 연결을 유지했다. 같은 파일로 Rust 클라이언트는 prepare 응답(200) 직후 연결을 닫았고 Kage에서 404 `{"msg":"Not found upload ready key."}`를 받았다.
+- [추정] 응답 뒤에도 진행 중이던 키 등록이 연결 종료로 취소됐을 가능성이 있다. 연결 유지로 404가 해소되는지는 실서버 검증이 필요하다.
+- Rust 세션도 talk-pilsner와 talkboard에 호스트별로 HTTP/2 연결 하나를 필요할 때 열고 스트림 1, 3, 5, …로 재사용한다. prepare → Kage 업로드 → WRITEMEDIA → NOTIREAD 이후에도 유지하며 세션 종료 시 닫는다. [추정] 마지막 사용 후 5분이 넘으면 다음 요청 때 연결을 교체한다. katalk 토큰 갱신과 Kage 업로드는 기존대로 요청마다 HTTP/1.1 연결을 연다.
+- [추정] 구현은 두 HTTP/2 호스트에 ALPN `h2`만 제시하고 협상 실패 시 중단한다. SETTINGS는 `ENABLE_PUSH=0` 외 기본값, 의사 헤더 순서는 `:method, :scheme, :authority, :path`로 정했다. 프록시 기록으로 공식 설정과 순서를 확인할 수 없다(`winqt_upload.json` notes.unknown).
 - [관찰] `rd=true` 뒤 파일별로 POST `/messaging/files/v1/prepare`에 공백 없는 JSON `{chatId,extension,mediaType,size}`를 보낸다. 사진은 `image`, 파일은 `file`이다. 반환된 서명 URL을 그대로 써서 Kage에 POST한다. 헤더는 Host, Accept, Content-Length, Content-Type 순이다. multipart 경계는 하이픈 24개와 영숫자 22개이며 `offset=0` 뒤에 `file_1`을 넣는다. 업로드 파일명은 영숫자 12자와 확장자로 만든다(`winqt_upload.json` prepare, upload).
 - [관찰] 업로드 응답은 `msg="ok"`와 `info[]`다. WRITEMEDIA의 `hfac`는 prepare의 `uploadKey`이고 `resource`, `resourceType`도 prepare 값을 쓴다. 파일의 `name`은 원래 파일명이다(`winqt_upload.json` notes.order, notes.writemedia_link, `winqt_media_send.json` 요청 100).
 - [추정] 구현은 일반 발신의 ACTION·선택 대기와 발신 제한을 적용한다. 입력 순서대로 준비와 업로드를 한 쌍씩 마치고 WRITEMEDIA 한 건의 응답을 확인한 뒤 NOTIREAD를 보낸다. `live`의 `--send-photo <path>`는 반복할 수 있고 `--send-file <path>`는 파일 하나만 받는다. 두 모드 모두 `KAKAOLAB_CHAT_ID`로 지정한 방만 사용한다.

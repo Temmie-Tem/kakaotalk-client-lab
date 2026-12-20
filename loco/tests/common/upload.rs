@@ -2,11 +2,11 @@
 use super::{harness, http};
 use harness::{exchange, frame, request, run_session, status, Scenario};
 use loco::bson::{Document, Value};
-use loco::http::{Request, Response};
+use loco::http::Response;
 use loco::profile::WIN_QT;
 use loco::session::{Delays, MsgIdCounter, Session, SessionConfig};
 use loco::transport::TimedStream;
-use loco::{winqt, Error, Result};
+use loco::{winqt, Error};
 use rustls::{ServerConnection, StreamOwned};
 use serde_json::json;
 use std::cell::Cell;
@@ -23,48 +23,46 @@ thread_local! {
     static STEP: Cell<usize> = const { Cell::new(0) };
 }
 
-fn media_http(req: &Request<'_>) -> Result<Response> {
-    let step = STEP.get();
-    STEP.set(step + 1);
-    let index = step / 2;
-    let bytes = ITEMS[index];
-    let path = format!("/offset-up/{index}/?signature=Z%2B%2f&finalize=true");
-    let (ext, kind, mime) = if index == 0 { ("txt", "file", "text/plain") } else { ("gif", "image", "image/gif") };
-    if step.is_multiple_of(2) {
-        assert_eq!(req.host, "talk-pilsner.kakao.com");
-        assert_eq!(req.path, "/messaging/files/v1/prepare");
-        assert_eq!(req.headers[2], ("authorization", "dummy-device".into()));
+fn media_http(mut pilsner: http::Server, uploads: [http::Server; 4]) {
+    http::start(&mut pilsner, &[]);
+    for (index, mut s) in uploads.into_iter().enumerate() {
+        let bytes = ITEMS[index];
+        let path = format!("/offset-up/{index}/?signature=Z%2B%2f&finalize=true");
+        let (ext, kind, mime) = if index == 0 { ("txt", "file", "text/plain") } else { ("gif", "image", "image/gif") };
+        let id = 1 + 2 * index as u8;
         let body = json!({ "chatId": 7, "extension": ext, "mediaType": kind, "size": bytes.len() }).to_string();
-        return http::local(req, true, move |mut s| {
-            http::preface(&mut s);
-            let block = http::frame(&mut s, 1, 4, 1);
-            assert!(block.starts_with(b"\x83\x87"));
-            http::send(&mut s, 4, 0, 0, &[]);
-            http::frame(&mut s, 4, 1, 0);
-            assert_eq!(http::frame(&mut s, 0, 1, 1), body.as_bytes());
-            let reply = json!({
-                "url": format!("https://kage.talk.kakao.com{path}"),
-                "resource": format!("res{index}"), "uploadKey": format!("key{index}"),
-                "resourceType": format!("type{index}"), "chunkSize": 4194304, "needReady": false,
-            }).to_string();
-            http::send(&mut s, 1, 4, 1, &[0x88]);
-            http::send(&mut s, 0, 1, 1, reply.as_bytes());
-            http::frame(&mut s, 8, 0, 0);
-        });
-    }
-    assert_eq!(req.host, "kage.talk.kakao.com");
-    let length = req.body.len();
-    let total = req.serialize()?.len();
-    http::local(req, false, move |mut s| {
-        let raw = http::read(&mut s, total);
+        let block = http::frame(&mut pilsner, 1, 4, id);
+        assert!(block.starts_with(b"\x83\x87"));
+        assert_eq!(http::frame(&mut pilsner, 0, 1, id), body.as_bytes());
+        let reply = json!({
+            "url": format!("https://kage.talk.kakao.com{path}"),
+            "resource": format!("res{index}"), "uploadKey": format!("key{index}"),
+            "resourceType": format!("type{index}"), "chunkSize": 4194304, "needReady": false,
+        }).to_string();
+        http::send(&mut pilsner, 1, 4, id, &[0x88]);
+        http::send(&mut pilsner, 0, 1, id, reply.as_bytes());
+        http::frame(&mut pilsner, 8, 0, 0);
+
+        let mut raw = Vec::new();
+        while !raw.ends_with(b"\r\n\r\n") {
+            assert!(raw.len() < 1024);
+            raw.push(http::read(&mut s, 1)[0]);
+        }
         assert_eq!(s.conn.alpn_protocol(), None);
-        let head = std::str::from_utf8(&raw[..total - length]).unwrap();
+        let head = std::str::from_utf8(&raw).unwrap();
+        let length = head.lines().find_map(|line| line.strip_prefix("Content-Length: ")).unwrap()
+            .parse::<usize>().unwrap();
         let prefix = format!("POST {path} HTTP/1.1\r\nHost: kage.talk.kakao.com\r\nAccept: */*\r\nContent-Length: {length}\r\nContent-Type: multipart/form-data; boundary=");
         let boundary = head.strip_prefix(&prefix).unwrap().strip_suffix("\r\n\r\n").unwrap();
         assert_eq!(boundary.len(), 46);
         assert!(boundary.strip_prefix(&"-".repeat(24)).unwrap().bytes().all(|b| b.is_ascii_alphanumeric()));
-        let body = &raw[total - length..];
-        let text = String::from_utf8_lossy(body);
+        let body = http::read(&mut s, length);
+        // Mid-upload, before replying to Kage: no GOAWAY, EOF or close_notify.
+        pilsner.sock.set_read_timeout(Some(Duration::from_millis(5))).unwrap();
+        assert_eq!(pilsner.read(&mut [0]).unwrap_err().kind(), std::io::ErrorKind::TimedOut);
+        pilsner.sock.set_read_timeout(Some(super::TIMEOUT)).unwrap();
+        http::send(&mut pilsner, 6, 0, 0, b"upload!!");
+        let text = String::from_utf8_lossy(&body);
         let filename = text.split_once("filename=\"").unwrap().1.split('"').next().unwrap();
         let stem = filename.strip_suffix(&format!(".{ext}")).unwrap();
         assert_eq!(stem.len(), 12);
@@ -80,7 +78,14 @@ fn media_http(req: &Request<'_>) -> Result<Response> {
         let reply = json!({ "info": [ { "filename": filename, "content_type": kind, "length": bytes.len() }], "msg": "ok"}).to_string();
         write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{reply}", reply.len()).unwrap();
         s.flush().unwrap();
-    })
+        assert_eq!(s.read(&mut [0]).unwrap(), 0);
+        assert_eq!(http::frame(&mut pilsner, 6, 1, 0), b"upload!!");
+    }
+    // The same Pilsner connection is still usable after WRITEMEDIA and NOTIREAD.
+    let reaction = http::frame(&mut pilsner, 1, 5, 9);
+    assert!(reaction.starts_with(b"\x83\x87\xbe"));
+    http::send(&mut pilsner, 1, 5, 9, &[0x88]);
+    http::shutdown(&mut pilsner);
 }
 
 #[derive(Clone)]
@@ -157,23 +162,33 @@ impl Scenario for Media {
         assert_eq!(client.sync_state().msg_id_counter.unwrap().peek(), 44);
         assert_eq!(client.sync_state().read_position(7), 93);
         assert_eq!(client.sync_state().recent_logs.get(7, 93).unwrap().kind, 27);
-        assert_eq!(STEP.get(), 8);
+        let reaction = winqt::reaction_remove(7, 93, "abc", "*/*", "dummy-device");
+        assert_eq!(client.send_http(&reaction.as_http().unwrap()).unwrap().status, 200);
         for path in [file, a, b] { fs::remove_file(path).unwrap(); }
         fs::remove_dir(dir).unwrap();
     }
 }
 
 #[test]
-fn serial_session_with_http2_prepare_and_http11_multipart() {
-    STEP.set(0);
+fn serial_session_keeps_pilsner_open_through_kage_and_reuses_it_for_reaction() {
     let mut cfg = SessionConfig::new(WIN_QT, 42, "device".into(), "dummy".into());
     cfg.post_login = false;
     cfg.delays = Delays::ZERO;
     cfg.write_limits.min_interval = Duration::ZERO;
     cfg.write_limits.per_minute = 3;
-    cfg.media_transport = media_http;
+    const KAGE: &str = "kage.talk.kakao.com";
+    let (mut http, [pilsner, a, b, c, d]) = http::fixture([http::PILSNER, KAGE, KAGE, KAGE, KAGE]);
+    let handle = std::thread::spawn(move || media_http(pilsner, [a, b, c, d]));
+    cfg.media_transport = Box::new(move |req| {
+        if req.host == http::PILSNER && !req.body.is_empty() {
+            assert_eq!(req.path, "/messaging/files/v1/prepare");
+            assert_eq!(req.headers[2], ("authorization", "dummy-device".into()));
+        }
+        http.send(req)
+    });
     cfg.sync_state.msg_id_counter = Some(MsgIdCounter::new(41).unwrap());
     run_session(cfg, Media);
+    handle.join().unwrap();
 }
 
 #[derive(Clone)]
@@ -213,7 +228,7 @@ fn unobserved_paths_stop_before_upload_or_counter_consumption() {
     let mut cfg = SessionConfig::new(WIN_QT, 42, "device".into(), "dummy".into());
     cfg.post_login = false;
     cfg.delays = Delays::ZERO;
-    cfg.media_transport = |req| {
+    cfg.media_transport = Box::new(|req| {
         assert_eq!(req.host, "talk-pilsner.kakao.com");
         STEP.set(STEP.get() + 1);
         let response = json!({
@@ -221,7 +236,7 @@ fn unobserved_paths_stop_before_upload_or_counter_consumption() {
             "resourceType": "vk", "chunkSize": 4194304, "needReady": true,
         });
         Ok(Response { status: 200, headers: vec![], body: response.to_string().into_bytes() })
-    };
+    });
     cfg.sync_state.msg_id_counter = Some(MsgIdCounter::new(41).unwrap());
     run_session(cfg, Unobserved);
 }

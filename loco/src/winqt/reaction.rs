@@ -38,6 +38,7 @@ impl ReactionRequest {
         })
     }
 
+    /// Standalone exchange. For session reuse pass `as_http()?` to `Session::send_http`.
     pub fn send(&self) -> Result<Response> {
         self.as_http()?.send()
     }

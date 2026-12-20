@@ -31,19 +31,38 @@ pub fn default_root_store() -> RootCertStore {
     RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned())
 }
 
+fn tls_versions(server_name: &str) -> &'static [&'static rustls::SupportedProtocolVersion] {
+    static VERSIONS: [&rustls::SupportedProtocolVersion; 2] =
+        [&rustls::version::TLS13, &rustls::version::TLS12];
+    // [관찰] kage.talk.kakao.com (media upload) only negotiates TLS 1.2.
+    if server_name == "kage.talk.kakao.com" { &VERSIONS } else { &VERSIONS[..1] }
+}
+
+#[test]
+fn only_kage_allows_tls12() {
+    use rustls::ProtocolVersion::{TLSv1_2, TLSv1_3};
+    let versions = |name| tls_versions(name).iter().map(|v| v.version).collect::<Vec<_>>();
+    assert_eq!(versions("kage.talk.kakao.com"), [TLSv1_3, TLSv1_2]);
+    for name in ["kakao.com", "talk-pilsner.kakao.com", "talkboard.kakao.com",
+                 "katalk.kakao.com", "other.kage.talk.kakao.com"] {
+        assert_eq!(versions(name), [TLSv1_3]);
+    }
+}
+
 pub(crate) fn verified_tls<S: Read + Write>(
     mut stream: S,
     server_name: String,
     root_store: Option<RootCertStore>,
     alpn: Vec<Vec<u8>>,
 ) -> io::Result<StreamOwned<ClientConnection, S>> {
+    let versions = tls_versions(&server_name);
     let name = ServerName::try_from(server_name)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
     // ring is the only vendored provider. rustls flags its lack of post-quantum groups.
     #[expect(deprecated)]
     let provider = rustls::crypto::ring::default_provider();
     let mut config = ClientConfig::builder_with_provider(provider.into())
-        .with_protocol_versions(&[&rustls::version::TLS13])
+        .with_protocol_versions(versions)
         .map_err(io::Error::other)?
         .with_root_certificates(root_store.unwrap_or_else(default_root_store))
         .with_no_client_auth();

@@ -52,7 +52,7 @@ impl<'a> Local<'a> {
     }
 
     pub fn upload(&self, chat: i64, profile: &ClientProfile, auth: &str,
-        send: fn(&Request<'_>) -> Result<Response>) -> Result<Prepared> {
+        mut send: impl FnMut(&Request<'_>) -> Result<Response>) -> Result<Prepared> {
         let request = prepare(chat, &self.info(), self.dimensions.is_some(), profile, auth);
         let prepared = Prepared::parse(&success(send(&request)?)?, self.size as u64)?;
         let mut bytes = Vec::new();

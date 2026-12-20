@@ -109,6 +109,8 @@ impl WriteWindow {
     }
 }
 
+pub type HttpTransport = Box<dyn FnMut(&crate::http::Request<'_>) -> Result<crate::http::Response> + Send>;
+
 pub struct SessionConfig {
     pub profile: ClientProfile,
     pub user_id: i64,
@@ -117,7 +119,7 @@ pub struct SessionConfig {
     /// Only file-backed sessions with a refresh token can rotate credentials.
     pub renewal: Option<Renewal>,
     /// Receives credentials and file data. Override only for trusted offline fixtures.
-    pub media_transport: fn(&crate::http::Request<'_>) -> Result<crate::http::Response>,
+    pub media_transport: HttpTransport,
     /// None resolves the ticket service at login time.
     pub checkin_target: Option<TlsTarget>,
     pub loco_sni: String,
@@ -160,7 +162,10 @@ impl SessionConfig {
             duuid,
             oauth_token,
             renewal: None,
-            media_transport: |request| request.send(),
+            media_transport: {
+                let mut client = crate::http::Client::default();
+                Box::new(move |request| client.send(request))
+            },
             checkin_target: None,
             loco_sni: "kakao.com".into(),
             root_store: None,

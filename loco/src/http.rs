@@ -1,10 +1,10 @@
-//! One HTTP/1.1 or HTTP/2 exchange per verified TLS connection. No redirects or retries.
+//! Session-scoped HTTP/2 and single-exchange HTTP/1.1 over verified TLS.
 //! Request and response deliberately have no Debug implementation.
 
 mod h2;
 mod hpack;
 
-use crate::transport::verified_tls;
+use crate::transport::{verified_tls, TimedStream};
 use crate::{Error, Result};
 use rustls::RootCertStore;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -38,8 +38,63 @@ fn valid_field(name: &str, value: &str) -> bool {
         && value.bytes().all(|b| b == b'\t' || !b.is_ascii_control())
 }
 
-fn requires_h2(host: &str) -> bool {
-    ["talk-pilsner.kakao.com", "talkboard.kakao.com"].iter().any(|h| host.eq_ignore_ascii_case(h))
+const H2_HOSTS: [&str; 2] = ["talk-pilsner.kakao.com", "talkboard.kakao.com"];
+
+pub(crate) fn requires_h2(host: &str) -> bool {
+    H2_HOSTS.iter().any(|h| host.eq_ignore_ascii_case(h))
+}
+
+fn connect(host: &str) -> Result<(TcpStream, Option<RootCertStore>)> {
+    let addr = (host, 443).to_socket_addrs()?.next().ok_or(INVALID)?;
+    let socket = TcpStream::connect_timeout(&addr, TIMEOUT)?;
+    socket.set_read_timeout(Some(TIMEOUT))?;
+    socket.set_write_timeout(Some(TIMEOUT))?;
+    Ok((socket, None))
+}
+
+type Connector<S> = Box<dyn FnMut(&str) -> Result<(S, Option<RootCertStore>)> + Send>;
+
+/// One lazy, sequential HTTP/2 connection per supported origin. Dropping the
+/// client closes both. HTTP/1.1 connections are never cached.
+pub struct Client<S: TimedStream = TcpStream> {
+    connect: Connector<S>,
+    connections: [Option<h2::Connection<S>>; H2_HOSTS.len()],
+}
+
+impl Default for Client {
+    fn default() -> Self { Self::with_connector(connect) }
+}
+
+impl<S: TimedStream> Client<S> {
+    /// Supply connected streams and optional replacement roots for local fixtures.
+    /// HTTP/2 sets the read deadline. The connector must bound writes.
+    pub fn with_connector(
+        connect: impl FnMut(&str) -> Result<(S, Option<RootCertStore>)> + Send + 'static,
+    ) -> Self {
+        Self { connect: Box::new(connect), connections: [None, None] }
+    }
+
+    pub fn send(&mut self, request: &Request<'_>) -> Result<Response> {
+        let headers = request.wire_headers()?;
+        let Some(index) = H2_HOSTS.iter().position(|h| request.host.eq_ignore_ascii_case(h)) else {
+            let (stream, roots) = (self.connect)(request.host)?;
+            return request.exchange(stream, roots, &headers);
+        };
+        let slot = &mut self.connections[index];
+        // Only replace an old connection *before* handing it a request.
+        if slot.as_mut().is_some_and(|conn| !conn.reusable()) {
+            *slot = None;
+        }
+        if slot.is_none() {
+            let (stream, roots) = (self.connect)(request.host)?;
+            stream.set_read_timeout(Some(TIMEOUT))?;
+            *slot = Some(h2::Connection::open(stream, request.host, roots)?);
+        }
+        let conn = slot.as_mut().unwrap();
+        let result = conn.request(request, &headers);
+        if conn.retired() { *slot = None; }
+        result
+    }
 }
 
 impl<'a> Request<'a> {
@@ -119,13 +174,11 @@ impl<'a> Request<'a> {
         Ok(out)
     }
 
+    /// Standalone exchange. Use Client or Session::send_http for reuse.
     pub fn send(&self) -> Result<Response> {
         let bytes = self.wire_headers()?;
-        let addr = (self.host, 443).to_socket_addrs()?.next().ok_or(INVALID)?;
-        let socket = TcpStream::connect_timeout(&addr, TIMEOUT)?;
-        socket.set_read_timeout(Some(TIMEOUT))?;
-        socket.set_write_timeout(Some(TIMEOUT))?;
-        self.exchange(socket, None, &bytes)
+        let (socket, roots) = connect(self.host)?;
+        self.exchange(socket, roots, &bytes)
     }
 
     /// An already connected, timeout-configured stream, e.g. a local TLS fixture.
@@ -139,28 +192,14 @@ impl<'a> Request<'a> {
         roots: Option<RootCertStore>,
         bytes: &[u8],
     ) -> Result<Response> {
-        let h2 = requires_h2(self.host);
-        let alpn = if h2 { vec![b"h2".to_vec()] } else { vec![] };
-        let mut tls = verified_tls(stream, self.host.into(), roots, alpn).map_err(|e| {
-            use rustls::{AlertDescription, Error as TlsError};
-            let reason = e.get_ref().and_then(|cause| cause.downcast_ref::<TlsError>());
-            if h2 && matches!(reason, Some(TlsError::AlertReceived(AlertDescription::NoApplicationProtocol)
-                | TlsError::NoApplicationProtocol))
-            {
-                Error::H2Required
-            } else {
-                Error::from(e)
-            }
-        })?;
-        let result = if h2 {
-            if tls.conn.alpn_protocol() != Some(b"h2") { return Err(Error::H2Required); }
-            h2::exchange(&mut tls, bytes, &self.body)
-        } else {
-            tls.write_all(bytes)?;
-            tls.write_all(&self.body)?;
-            tls.flush()?;
-            parse(&mut tls)
-        };
+        if requires_h2(self.host) {
+            return h2::Connection::open(stream, self.host, roots)?.request(self, bytes);
+        }
+        let mut tls = verified_tls(stream, self.host.into(), roots, vec![])?;
+        tls.write_all(bytes)?;
+        tls.write_all(&self.body)?;
+        tls.flush()?;
+        let result = parse(&mut tls);
         tls.conn.send_close_notify();
         let _ = tls.flush();
         result

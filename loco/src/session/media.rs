@@ -11,10 +11,18 @@ pub(super) struct Client {
     pub profile: ClientProfile,
     pub duuid: String,
     pub access: String,
-    pub send: fn(&Request<'_>) -> Result<Response>,
+    pub send: super::HttpTransport,
 }
 
 impl<S: TimedStream> Session<S> {
+    /// Share the session's Pilsner or Talkboard connection, e.g. with
+    /// `session.send_http(&reaction.as_http()?)`. Headers come from the caller.
+    pub fn send_http(&mut self, request: &Request<'_>) -> Result<Response> {
+        self.active()?;
+        if !crate::http::requires_h2(request.host) { return Err(Error::H2Required); }
+        (self.media.send)(request)
+    }
+
     /// One photo is type 2. A longer slice is one type-27 message, in slice order.
     pub fn send_photos(&mut self, chat_id: i64, paths: &[impl AsRef<Path>]) -> Result<WriteReply> {
         self.send_media(chat_id, paths, true)
@@ -45,12 +53,12 @@ impl<S: TimedStream> Session<S> {
         }
         if self.state.is_read_only(chat) { return Err(Error::Kicked); }
 
-        let client = &self.media;
+        let client = &mut self.media;
         let auth = format!("{}-{}", client.access, client.duuid);
         let mut rows = Vec::new();
         let counter = self.state.msg_id_counter.unwrap_or_default();
         for item in items {
-            let p = item.upload(chat, &client.profile, &auth, client.send)?;
+            let p = item.upload(chat, &client.profile, &auth, &mut client.send)?;
             let Some((width, height)) = item.dimensions else {
                 let body = media::file_body(chat, item.name, &p.upload_key, &p.resource, &p.resource_type, counter);
                 return self.commit_media(chat, body, counter.peek());
