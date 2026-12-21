@@ -30,7 +30,7 @@ kakaolabd  연결별 IPC 스레드 ↔ 명령 큐와 이벤트 구독
 
 - Unix 스트림 소켓 경로는 `$XDG_RUNTIME_DIR/kakaolab/<user_id>.sock`이다. 변수가 없거나 비어 있으면 `/tmp/kakaolab-<uid>/<user_id>.sock`을 쓴다. [런타임 디렉터리와 소켓](loco/src/local.rs)은 현재 사용자 소유여야 하며 권한은 각각 0700과 0600이다. 심볼릭 링크는 거부한다. 같은 OS 사용자로 실행한 프로그램은 조회와 발신이 가능하다. [CLI](loco/src/bin/kakaolabctl.rs)는 `KAKAOLAB_USER_ID`가 없으면 유일한 `.sock` 파일을 선택한다.
 - UTF-8 JSON 객체 하나에 LF 하나를 붙인다. 읽기 단위와 줄 경계는 다를 수 있다. 요청은 LF 포함 **65,536바이트 이하**다. 초과하거나 LF 없이 끝나면 `id:null`인 `bad_request` 응답 후 연결을 닫는다. 명령 연결의 읽기 제한 시간은 60초, 소켓 쓰기 제한 시간은 2초다.
-- 요청의 `id`는 클라이언트가 지정한 u64, `cmd`는 문자열, `args`는 객체다. `args` 생략 시 `{}`를 쓴다. 정의되지 않은 필드는 거부한다. 인자 중 `_id`로 끝나는 값은 양의 i64다. **정수는 따옴표 없는 JSON 숫자**로 전송하고 64비트 정밀도를 유지한다.
+- 요청의 `id`는 클라이언트가 지정한 u64, `cmd`는 문자열, `args`는 객체다. `args` 생략 시 `{}`를 쓴다. 정의되지 않은 필드는 거부한다. 인자 중 `_id`로 끝나는 값과 `kid`는 양의 i64다. **정수는 따옴표 없는 JSON 숫자**로 전송하고 64비트 정밀도를 유지한다.
 - 응답은 같은 `id`와 `ok`를 포함한다. 성공 시 `result`, 실패 시 `error` 객체의 `code`와 `message`(모두 문자열)를 보낸다. JSON이나 요청 ID를 읽을 수 없으면 `id`는 null이다. 한 연결에서 요청을 순서대로 처리한다. 구독에는 전용 연결을 쓴다.
 
 예를 들어 다음 요청에는 아래 두 응답 중 하나가 온다.
@@ -63,18 +63,22 @@ kakaolabd  연결별 IPC 스레드 ↔ 명령 큐와 이벤트 구독
 | `unreact` | `{chat_id, log_id, item:str}` | `{chat_id, log_id}` |
 | `mark_read` | `{chat_id, log_id}` | `{chat_id, log_id}` |
 | `open` | `{chat_id}` | `{chat_id}` |
+| `set_member_type` | `{chat_id, user_id, member_type:i32}` | `{chat_id, user_id, member_type:i32}` |
+| `kick` | `{chat_id, user_id}` | `{chat_id, user_id, kid}` |
+| `unkick` | `{chat_id, kid}` | `{chat_id, kid}` |
 
 - `Write`는 `{chat_id, log_id, msg_id, send_at, prev_id}`다. 요청의 `id`와 메시지의 `msg_id`, 로그의 `log_id`를 구분한다.
 - `send_raw`(CLI `send-raw <chat_id> '<json>'`)는 `send`와 같은 쓰기 한도를 쓴다. `type`은 삭제 비트(`0x4000`)가 없는 양의 정수, `msg`는 유니코드 스칼라 4,000개 이하, `extra`는 공백 없이 직렬화해 8,192바이트 이하인 JSON 객체다. 본문이 없거나 공백뿐이면 비어 있지 않은 첨부가 필요하다.
 - 데몬은 서명된 카드의 재전송을 막기 위해 `extra`의 객체와 배열에서 키가 정확히 `A`, `K`, `ka`인 경우 거부한다. 검증 실패는 `raw_rejected`, 서버 거부는 상태 번호와 응답에 있는 `errMsg`를 전달한다.
 - `chats`는 알려진 방을 ID 오름차순으로 반환한다. 모르는 `last_log_id`와 `watermark`는 0이고 `unread`는 `last_log_id > watermark`다. `history`는 방별 최근 200건 캐시에서 최신 `limit`건(기본 20)을 로그 ID 오름차순으로 반환한다.
 - `inspect`는 방과 로그 ID가 모두 일치하는 캐시 한 건만 조회한다. 데몬이 실행 중이면 오프라인에서도 시작 시 불러온 캐시 또는 연결이 끊길 때의 캐시를 사용한다. 서버 조회나 읽음 처리는 하지 않는다. 캐시에 없으면 `not_found`다. 통화 신호(51, 52)는 캐시에 저장하지 않는다.
-- `inspect`의 `attachment`는 첨부 문자열을 파싱한 JSON 값이다. 객체, 배열, 문자열, 숫자, 불리언, null을 그대로 반환한다. 첨부가 없거나 빈 문자열이면 null, 잘못된 JSON이면 `{"_raw_len":n}`으로 UTF-8 바이트 수만 반환한다. `message`가 있는 로그는 공백과 URL을 포함한 본문을 그대로 반환한다. **로컬 전용**이며 첨부에 서명된 URL과 접근 코드가 포함될 수 있다. 이벤트와 `history`는 기존 표시용 `Log`만 제공한다.
+- `inspect`의 `attachment`는 첨부 문자열을 파싱한 JSON 값이다. 객체, 배열, 문자열, 숫자, 불리언, null을 그대로 반환한다. 첨부가 없거나 빈 문자열이면 null, 잘못된 JSON이면 `{"_raw_len":n}`으로 UTF-8 바이트 수만 반환한다. `message`가 있는 로그는 공백과 URL을 포함한 본문을 그대로 반환한다. 가리거나 삭제하지 않은 피드(`kind=0`)의 `message`는 `inspect`에서만 JSON으로 파싱해 반환하며, 파싱에 실패하면 원문 문자열을 반환한다. **로컬 전용**이며 첨부에 서명된 URL과 접근 코드가 포함될 수 있다. 이벤트와 `history`는 기존 표시용 `Log`만 제공한다.
 - `type_name`은 0 `feed`, 1 `text`, 2 `photo`, 3 `video`, 4 `contact?`, 5 `audio`, 12·20·25 `emoticon`, 17 `profile`, 18 `file`, 26 `reply`, 27 `multi-photo`, 51·52 `call`, 71 `card`, 72 `alimtalk`, 96 `calendar`, 100 `template card`, 그 외 `unknown`이다. 삭제 비트(`0x4000`)가 있으면 해당 비트를 뺀 유형 이름 앞에 `deleted:`를 붙인다.
 - 답장과 전달은 캐시의 원문을 참조한다. `forward`의 출발 방에는 `chat_id` 대신 `from_chat_id`도 허용한다. 수정·삭제는 캐시에 있는 본인 메시지만 가능하다. `emoticon`의 `path`는 보유한 타입 20 이모티콘 경로다. 반응의 `item`은 ASCII 숫자 두 묶음을 밑줄로 구분한다(예: `1_2`). 성공해도 별도 반응 이벤트가 없을 수 있다.
 - `mark_read`는 `log_id`를 읽음 위치로 요청한다. `open`은 방을 열고 읽음 처리와 방 유형에 맞는 동기화를 시작한다. 둘 다 쓰기 제한에 포함된다.
+- `set_member_type`, `kick`, `unkick`은 오픈채팅 방장 전용이며 모두 쓰기 한도에 포함된다. `user_id`는 해당 방의 멤버 ID다. `member_type`(`mt`)은 2 일반, 4 부방장만 허용한다. 방장 위임(1)은 24시간 재변경 제한 때문에 제공하지 않는다. `kick` 결과의 `kid`로 `unkick`하면 해당 멤버가 재입장할 수 있다.
 - 요청 형식 오류는 `bad_request`, 오프라인은 `offline`, 큐 또는 쓰기 한도 초과는 `rate_limited`, 쓰기 후 상태 저장 실패는 `storage`다. 세션 오류는 [Error::code](loco/src/lib.rs)를 따른다(예: `missing_log`, `not_own_message`). `send_photo`, `send_photos`, `send_file`, `send_media`, `send_video`, `send_audio`, `send-photo`, `send-file`, `photo`, `file`, `media`는 모두 `not_supported`다. [업로드 보류 사유](spec/GAPS.ko.md)
-- CLI의 `watch`는 `subscribe`에 해당한다. `kakaolabctl inspect <chat_id> <log_id>`는 결과 전체를 마스킹 없이 들여쓴 JSON으로 출력한다. CLI가 제공하는 나머지 명령은 `status`, `chats`, `history`, `send`, `reply`, `react`, `unreact`다.
+- CLI의 `watch`는 `subscribe`에 해당한다. `kakaolabctl inspect <chat_id> <log_id>`는 결과 전체를 마스킹 없이 들여쓴 JSON으로 출력한다. CLI가 제공하는 나머지 명령은 `status`, `chats`, `history`, `send`, `send-raw`, `reply`, `react`, `unreact`, `member-type`, `kick`, `unkick`이다.
 
 ### 이벤트
 

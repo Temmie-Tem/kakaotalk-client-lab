@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-const USAGE: &str = "usage: kakaolabctl status|chats|watch|history CHAT [1..100]|inspect CHAT LOG|send CHAT TEXT|send-raw CHAT JSON|reply CHAT LOG TEXT|react CHAT LOG ITEM|unreact CHAT LOG ITEM";
+const USAGE: &str = "usage: kakaolabctl status|chats|watch|history CHAT [1..100]|inspect CHAT LOG|send CHAT TEXT|send-raw CHAT JSON|reply CHAT LOG TEXT|react CHAT LOG ITEM|unreact CHAT LOG ITEM|member-type CHAT USER 2|4|kick CHAT USER|unkick CHAT KID";
 
 fn socket() -> Result<PathBuf> {
     let dir = runtime_dir()?;
@@ -43,6 +43,10 @@ fn request(args: &[String]) -> Result<Value> {
             ("history", json!({ "chat_id": positive(chat)?, "limit": limit }))
         }
         ("inspect", [chat, log]) => ("inspect", json!({ "chat_id": positive(chat)?, "log_id": positive(log)? })),
+        ("kick", [chat, user]) => ("kick", json!({ "chat_id": positive(chat)?, "user_id": positive(user)? })),
+        ("unkick", [chat, kid]) => ("unkick", json!({ "chat_id": positive(chat)?, "kid": positive(kid)? })),
+        ("member-type", [chat, user, mt]) => ("set_member_type", json!({ "chat_id": positive(chat)?, "user_id": positive(user)?,
+            "member_type": match mt.as_str() { "2" => 2, "4" => 4, _ => return Err(USAGE.into()) } })),
         ("send", [chat, text]) => ("send", json!({ "chat_id": positive(chat)?, "text": text })),
         ("send-raw", [chat, spec]) => {
             let mut args: Value = serde_json::from_str(spec)?;
@@ -120,6 +124,18 @@ mod tests {
             assert!(parse(&["send-raw", "7", spec]).is_err());
         }
         assert_eq!(parse(&["unreact", "7", "8", "1_2"]).unwrap()["args"]["item"], "1_2");
+        for (mt, value) in [("2", 2), ("4", 4)] {
+            assert_eq!(parse(&["member-type", "7", "8", mt]).unwrap(),
+                json!({"id":1,"cmd":"set_member_type","args":{"chat_id":7,"user_id":8,"member_type":value}}));
+        }
+        for mt in ["0", "1", "3", "5", "host"] {
+            assert!(parse(&["member-type", "7", "8", mt]).is_err());
+        }
+        assert_eq!(parse(&["kick", "7", "8"]).unwrap(), json!({"id":1,"cmd":"kick","args":{"chat_id":7,"user_id":8}}));
+        assert_eq!(parse(&["unkick", "7", "8"]).unwrap(), json!({"id":1,"cmd":"unkick","args":{"chat_id":7,"kid":8}}));
+        assert!(parse(&["member-type", "7", "0", "4"]).is_err());
+        assert!(parse(&["kick", "7", "-1"]).is_err());
+        assert!(parse(&["unkick", "7", "0"]).is_err());
     }
 
     #[test]

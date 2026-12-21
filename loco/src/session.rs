@@ -1154,6 +1154,38 @@ impl<S: TimedStream> Session<S> {
         }
     }
 
+    /// Host-only: make an open chat member a sub-host (4) or a regular member (2).
+    /// Host transfer (1) is not offered: the server blocks re-transfer for 24 hours.
+    pub fn set_member_type(&mut self, chat_id: i64, user_id: i64, member_type: i32) -> Result<()> {
+        self.active()?;
+        if user_id <= 0 || !matches!(member_type, 2 | 4) { return Err(Error::Malformed("member type")); }
+        let link = self.state.wire_link(chat_id)?.ok_or(Error::Malformed("open chat li"))?;
+        self.writes.record()?;
+        self.send_request("SETMEMTYPE", winqt::setmemtype(chat_id, link, &[(user_id, member_type)]))?;
+        Ok(())
+    }
+
+    /// Host-only: remove a member. The server keeps them on the kicked list (no rejoin)
+    /// until `unkick_member` with the returned `kid`.
+    pub fn kick_member(&mut self, chat_id: i64, user_id: i64) -> Result<i64> {
+        self.active()?;
+        if user_id <= 0 || user_id == self.user_id { return Err(Error::Malformed("kick target")); }
+        let link = self.state.wire_link(chat_id)?.ok_or(Error::Malformed("open chat li"))?;
+        self.writes.record()?;
+        let packet = self.send_request("KICKMEM", winqt::kickmem(chat_id, link, user_id, false))?;
+        winqt::optional_int(&Document::decode(&packet.body)?, "kid")?.ok_or(Error::Malformed("kid"))
+    }
+
+    /// Host-only: take an entry off the kicked list so that member may join again.
+    pub fn unkick_member(&mut self, chat_id: i64, kid: i64) -> Result<()> {
+        self.active()?;
+        if kid <= 0 { return Err(Error::Malformed("kid")); }
+        let link = self.state.wire_link(chat_id)?.ok_or(Error::Malformed("open chat li"))?;
+        self.writes.record()?;
+        self.send_request("KLDELITEM", winqt::kldelitem(chat_id, kid, link))?;
+        Ok(())
+    }
+
     pub fn request_open(&mut self, chat: i64) -> Result<()> {
         self.receipts.record()?;
         self.open_room(chat)

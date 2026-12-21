@@ -237,7 +237,12 @@ impl Scenario for Playback {
         assert_eq!(next(session), push(20));
         assert_eq!(session.sync_state(), &before);
         for i in [21, 24, 25] { assert_eq!(next(session), push(i)); }
-        session.send_request("SETMEMTYPE", doc(28)).unwrap();
+        // The peer still expects packet 13 next, with the captured promotion.
+        for mt in [1, 3] {
+            assert!(matches!(session.set_member_type(CHAT, USER, mt), Err(Error::Malformed(_))));
+        }
+        assert!(matches!(session.kick_member(CHAT, HOST), Err(Error::Malformed(_))));
+        session.set_member_type(CHAT, USER, 4).unwrap();
         assert_eq!(next(session), push(29));
         assert_eq!(session.sync_state().member(CHAT, USER).unwrap().profile.mt, Some(4));
         assert_eq!(next(session), push(35));
@@ -245,15 +250,17 @@ impl Scenario for Playback {
         assert_eq!(next(session), push(36));
         assert_eq!(session.sync_state().member(CHAT, USER).unwrap().profile.mt, None);
         assert_eq!(session.sync_state().nickname(CHAT, USER), Some("오픈닉"));
-        session.send_request("KICKMEM", doc(41)).unwrap();
+        let kid = session.kick_member(CHAT, USER).unwrap();
+        assert_eq!(kid, USER);
         assert_eq!(next(session), push(42));
         let member = session.sync_state().member(CHAT, USER).unwrap();
         assert!(!member.active);
         assert_eq!(member.profile.ptp, Some(2));
         session.close_room(CHAT);
         session.open_room(CHAT).unwrap();
-        session.send_request("KLDELITEM", doc(48)).unwrap();
+        session.unkick_member(CHAT, kid).unwrap();
         assert_eq!(next(session), push(50));
+        assert_eq!(session.set_member_type(CHAT, USER, 4), Err(Error::RateLimited));
         session.send_request("PING", winqt::ping()).unwrap();
         let Push::MemberJoined(old) = first else { panic!("join") };
         let old = &old.members[0];
@@ -266,7 +273,10 @@ impl Scenario for Playback {
 
 #[test]
 fn session_looks_up_each_join_once_and_persists_current_identity() {
-    let synced = run_session(config(), Playback);
+    let mut cfg = config();
+    cfg.write_limits.min_interval = std::time::Duration::ZERO;
+    cfg.write_limits.per_minute = 4; // One text plus three management writes.
+    let synced = run_session(cfg, Playback);
     let path = state::path_for(&std::env::temp_dir().join(format!("om-{}", std::process::id())));
     state::save(&path, HOST, &synced).unwrap();
     let saved = std::fs::read_to_string(&path).unwrap();

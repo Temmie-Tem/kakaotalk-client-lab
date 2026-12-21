@@ -26,6 +26,9 @@ pub enum Command {
     Unreact { chat_id: i64, log_id: i64, item: String },
     MarkRead { chat_id: i64, log_id: i64 },
     Open { chat_id: i64 },
+    SetMemberType { chat_id: i64, user_id: i64, member_type: i32 },
+    Kick { chat_id: i64, user_id: i64 },
+    Unkick { chat_id: i64, kid: i64 },
 }
 
 pub fn failure(id: Option<u64>, code: &str, message: &str) -> Value {
@@ -58,7 +61,7 @@ pub fn parse(line: &[u8]) -> std::result::Result<(u64, Command), Value> {
         return Err(failure(Some(id), "raw_rejected", "extra must be an object"));
     }
     for (key, value) in args {
-        if (key.ends_with("_id") && !value.as_i64().is_some_and(|n| n > 0))
+        if ((key.ends_with("_id") || key == "kid") && !value.as_i64().is_some_and(|n| n > 0))
             || (key == "limit" && !matches!(value.as_u64(), Some(1..=100))) {
             return Err(invalid());
         }
@@ -123,9 +126,12 @@ pub fn inspect(id: u64, state: &SyncState, chat_id: i64, log_id: i64) -> Value {
         return failure(Some(id), "not_found", "log not in cache");
     };
     let mut view = events::log_view(state, log);
-    // Preserve whitespace and URLs for local inspection, but never restore omitted fields.
+    // Preserve whitespace and URLs locally, keeping hidden and deleted bodies omitted.
     if let Some(message) = view.get_mut("message") {
         *message = json!(log.message);
+    } else if log.kind == 0 && !log.is_deleted() && !state.is_hidden(log.chat_id, log.log_id) {
+        // Feed bodies (host change, joins) are JSON and stay out of events; local inspect parses them.
+        view["message"] = serde_json::from_str(&log.message).unwrap_or_else(|_| json!(log.message));
     }
     view["type_name"] = json!(type_name(log.kind));
     view["attachment"] = if log.attachment.is_empty() {
@@ -195,6 +201,18 @@ impl Command {
                 session.request_open(chat_id)?;
                 return Ok(json!({ "chat_id": chat_id }));
             }
+            Kick { chat_id, user_id } => {
+                let kid = session.kick_member(chat_id, user_id)?;
+                return Ok(json!({ "chat_id": chat_id, "user_id": user_id, "kid": kid }));
+            }
+            Unkick { chat_id, kid } => {
+                session.unkick_member(chat_id, kid)?;
+                return Ok(json!({ "chat_id": chat_id, "kid": kid }));
+            }
+            SetMemberType { chat_id, user_id, member_type } => {
+                session.set_member_type(chat_id, user_id, member_type)?;
+                return Ok(json!({ "chat_id": chat_id, "user_id": user_id, "member_type": member_type }));
+            }
         };
         Ok(json!({ "chat_id": reply.chat_id, "log_id": reply.log_id, "msg_id": reply.msg_id,
             "send_at": reply.send_at, "prev_id": reply.prev_id }))
@@ -204,6 +222,27 @@ impl Command {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn open_chat_admin_arguments_and_budget() {
+        let command = |cmd: &str, args: Value| parse(json!({"id":3,"cmd":cmd,"args":args}).to_string().as_bytes());
+        for (cmd, args, target) in [
+            ("set_member_type", json!({"chat_id":7,"user_id":8,"member_type":4}), "user_id"),
+            ("kick", json!({"chat_id":7,"user_id":8}), "user_id"),
+            ("unkick", json!({"chat_id":7,"kid":8}), "kid"),
+        ] {
+            let (id, parsed) = command(cmd, args.clone()).unwrap();
+            assert_eq!(id, 3);
+            assert!(parsed.writes());
+            for key in ["chat_id", target] {
+                for n in [0, -1] {
+                    let mut invalid = args.clone();
+                    invalid[key] = json!(n);
+                    assert_eq!(command(cmd, invalid).unwrap_err()["error"]["code"], "bad_request", "{cmd} {key}={n}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn raw_write_arguments_and_budget() {
         let raw = |args| parse(json!({"id":3,"cmd":"send_raw","args":args}).to_string().as_bytes());
@@ -232,6 +271,12 @@ mod tests {
             assert_eq!(result["result"]["message"], "a\n  b");
             assert_eq!(result["result"]["type_name"], "card");
         }
+        let mut feed = log.clone();
+        feed.kind = 0;
+        feed.message = r#"{"feedType":15}"#.into();
+        assert!(events::log_view(&state, &feed).get("message").is_none());
+        state.recent_logs.remember(feed);
+        assert_eq!(inspect(1, &state, 7, 8)["result"]["message"], json!({"feedType":15}));
         log.kind |= 0x4000;
         state.recent_logs.remember(log);
         let result = inspect(1, &state, 7, 8);

@@ -623,13 +623,15 @@
 
 [관찰] `ptp`는 1 카카오톡 프로필, 2 방 전용 닉네임, 16 재사용 가능한 오픈프로필이다. 16의 MEMBER·`olu`에 프로필 자체의 링크 ID `pli`가 올 수 있다(`winqt_openchat2.json` notes.ptp). `mt`는 1 방장(`olu.lmt=1`), 2 일반 멤버, 4 부방장이다. 퇴장 후 재입장하면 부방장 권한이 사라졌다(`winqt_openchat.json` notes.member_type).
 
+[관찰] 2026-12-22에는 본인 계정 두 개로 [자체 Rust 클라이언트의 동작](LIVE_TESTS.ko.md#2-실행-기록)을 확인했다. 관리 명령을 보낸 PC 계정이 방장이었고 상대 계정은 오픈프로필로 참여했다.
+
 | 동작 | [관찰] 요청·응답과 푸시 | 근거 |
 |---|---|---|
 | 방 열기 | CHATONROOM은 `chatId:i64, opt:i32, token:i32` 순서다. 응답은 `t="OM"`이며 두 요청에서 `opt=token=o`였다. 설정 변경 후 `otk`만 달라졌다. | `winqt_openchat.json` notes.create, notes.update, 패킷 30·51 |
 | 입장·퇴장 | NEWMEM의 `chatLog.type=0`, JSON `feedType=4`의 `members[]`에 `userId,nickName`이 왔다. 직후 MEMBER의 `memberIds`에 i64 ID를 보내 `nickName,mt,ptp`를 받았다. DELMEM은 `feedType=2, member`였다. | `winqt_openchat.json` notes.join, notes.leave |
 | 송수신 | 일반 WRITE 요청에는 링크 ID가 없고 응답에는 `authorNickname`이 있다. NOTIREAD 순서는 `chatId:i64, li:i32, notiRead:true, watermark:i64`다. MSG에 `authorNickname, notiRead, li:i64`가 왔다. | `winqt_openchat.json` notes.write |
-| 부방장 지정 | SETMEMTYPE(`c,li,mids:[상대 ID],mts:[4]`) 응답에 `feedType=11, member`와 `mids,mts,pvs`가 왔다. | `winqt_openchat.json` notes.sub_host |
-| 내보내기·해제 | KICKMEM(`c,li,mid,r=false`) 응답에 `chatId,kid`와 `feedType=6, member`가 왔다. 재입장이 막혔고 KLDELITEM(`c,kid,li`)으로 해제 후 다시 입장했다. | `winqt_openchat.json` notes.kick, notes.unblock |
+| 부방장 지정·해제 | SETMEMTYPE(`c,li,mids:[상대 ID],mts:[4]`) 응답에 `feedType=11, member`와 `mids,mts,pvs`가 왔다. 자체 클라이언트에서도 지정·해제와 재입장 후 재지정을 확인했다. 푸시의 `members[]`에는 `mt,nickName,userId`가 있었다. | `winqt_openchat.json` notes.sub_host, 실서버 15·17번 |
+| 내보내기·해제 | KICKMEM(`c,li,mid,r=false`) 응답에 `chatId,kid`와 `feedType=6, member`가 왔다. 재입장이 막혔고 KLDELITEM(`c,kid,li`)으로 해제 후 다시 입장했다. 자체 클라이언트에서도 두 요청이 수락됐다. `kid`는 해당 방의 상대 `userId`와 같았고 내보내기·재입장 푸시는 각각 `feedType=6`과 `feedType=4`였다. | `winqt_openchat.json` notes.kick, notes.unblock, 실서버 16번 |
 
 [관찰] 관리 화면은 GET `https://open.kakao.com/c/link/settings`로 참여 조건과 카테고리를 조회했다. 내보내기 목록은 GET `open.kakao.com`의 `kickedMembers[]`로 받았다. 목록의 경로는 표본에 없다(`winqt_openchat.json` http.link_settings, http.kicked_list).
 
@@ -641,7 +643,9 @@
 
 - [관찰] ACTION은 입력 중 표시다. 입력란에 글이 있는 동안 약 7초 간격으로 반복됐고 WRITE 한 건에 다섯 번 나갔다. WRITE의 필수 단계가 아니다. 일반 1:1은 `chatId:i64,type:1`, OM은 그 사이에 `linkId:i32`를 넣었다. 상대는 SYNCACTION `userId,chatId,type:1,logId`를 받았다(`winqt_openchat2.json` notes.action_typing).
 - [관찰] MSG의 `attachment.mentions[]`는 `user_id,at,len`이다. `at`은 본문에서 멘션이 나타난 순번 배열(1부터), `len`은 닉네임 문자 수다. WRITE는 `@닉네임 ` 뒤에 입력한 공백까지 보존한다. `extra`는 공백 없는 JSON 문자열 `{"mentions":[{"at":[1],"len":4,"user_id":7777777777777777777}]}`이었다(`winqt_openchat2.json` notes.mention_recv, notes.mention_send).
+- [관찰] 자체 클라이언트의 `send_raw`로 `type=1`, `extra.mentions=[{at:[1],len:2,user_id:<오픈채팅 userId>}]`를 보내자 서버가 수락했고 상대에게 알림이 갔다. 이 방의 `userId`는 상대의 일반 계정 ID보다 큰 별도 값이었다(실서버 18번).
 - [관찰] `scope=1`은 일반 전송이다. 댓글 WRITE는 `chatId,extra,msg,msgId` 다음에 댓글 전용이면 `noSeen:true,scope:2`, 방에도 보내면 `scope:3`을 넣고 `threadId:i64,type:1`로 끝난다. `threadId`는 부모 로그 ID다. 두 댓글 중 3에만 NOTIREAD가 뒤따랐다. 수신 `chatLog`에는 `scope,threadId`와 같은 값을 담은 `supplement` JSON 문자열도 있다. 휴대전화의 오픈채팅 답장은 3이었다. 일반 1:1 인용 답장은 26번의 `src_logId`를 쓴다(`winqt_openchat2.json` notes.thread).
+- [관찰] 자체 클라이언트가 받은 상대의 `scope=3` 메시지도 `threadId`가 본인 메시지를 가리키는 댓글이었다. 멤버 등급에 따른 차이가 아니었다(실서버 22번).
 
 ### 24.2 가리기·프로필·1:1 오픈채팅
 
@@ -659,9 +663,13 @@
 
 ### 24.4 방장 위임과 설정 변경
 
-- [관찰] 모바일에서 방장을 바꾸자 PC는 SYNCLINKUP `{ol}` 두 건(이전 방장)과 SYNCMEMT `{chatLog,li,c,mids,mts,pvs,otk}`를 차례로 받았다. `feedType=15`의 `newHost,prevHost`는 각각 `userId,nickName`을 담았다. `mids=[새 방장,이전 방장]`과 `mts=[1,2]`를 같은 위치끼리 짝짓는다. 직후 INFOLINK `{lis:[li:i32]}` 한 번으로 받은 `ols[].olu`는 새 방장이었고 일반 멤버에게는 `pc`가 없었다(`winqt_openchat3.json` notes.host_transfer).
+- [관찰] 모바일에서 방장을 바꾸자 PC는 SYNCLINKUP `{ol}` 두 건(이전 방장)과 SYNCMEMT `{chatLog,li,c,mids,mts,pvs,otk}`를 차례로 받았다. `feedType=15`의 `newHost,prevHost`는 각각 `userId,nickName`을 담았다. `mids=[새 방장,이전 방장]`과 `mts=[1,2]`를 같은 위치끼리 짝짓는다. 직후 INFOLINK `{lis:[li:i32]}` 한 번으로 받은 `ols[].olu`는 새 방장이었고 일반 멤버에게는 `pc`가 없었다(`winqt_openchat3.json` notes.host_transfer). 자체 데몬이 오프라인일 때 모바일에서 위임한 경우에도 재접속 후 방 이력에서 같은 형식의 `feedType=15`를 확인했다(실서버 19번).
 - [관찰] SYNCMEMT는 SETMEMTYPE에 대응하는 푸시다. 부방장 지정은 `feedType=11, mts=[4]`, 해제는 `12, [2]`였다. 모바일 UI는 방장 변경 후 24시간 이내 재변경을 막았다. PC에서 해당 요청이나 상태 코드는 확인할 수 없었다(`winqt_openchat3.json` notes.syncmemt, notes.host_cooldown).
 - [관찰] LNKUPDATED의 `ol`에 방 이름 `ln`, 소개 `desc`, 선택 필드 `omt.tags[]`의 `{t:1,c:문구}`가 왔다. `ml`은 INFOLINK·LNKUPDATED에서 빠지고 JOININFO에서는 보였다. 운영진 전용 발언을 켰을 때 FEED의 `feedType=27,eventType=2,authorId=0,li=null`도 관찰했다(`winqt_openchat3.json` notes.lnkupdated, notes.join_kicked).
+- [관찰] 모바일에서 운영진(관리자) 전용 발언을 껐다가 다시 켰다. FEED(`feedType=27,authorId=0`)의 `eventType`은 끄기 1, 켜기 2였다. 매번 SYNCLINKUP `{ol}`이 뒤따랐다. 이전에 켜진 상태에서 받은 LNKUPDATED의 `ol`과 키 구성이 같았고 값이 달랐던 `vt,pa,ml,omt` 중 이 설정을 나타내는 필드는 식별하지 못했다(실서버 20번).
+- [추정] 이 설정은 `ol` 외부에 저장하고 클라이언트에는 피드로만 알린다. [미확인] 모바일 앱이 설정을 바꿀 때 보낸 요청은 이 환경에서 캡처하지 못했다.
+- [관찰] 부방장과 일반 멤버의 텍스트는 MSG `{chatId,logId,authorNickname,chatLog:{type:1,scope:1,attachment:"{}",…},noSeen,notiRead,li}` 형식이었다. 등급 필드는 없었고 운영진 전용 발언을 켜거나 꺼도 형식은 같았다(실서버 21번).
+- [추정] 공식 앱은 MEMBER 응답과 SETMEMTYPE·SYNCMEMT로 갱신한 멤버 목록의 `mt`로 방장·부방장 배지를 표시한다.
 
 ### 24.5 내보내기·재입장·나가기
 
