@@ -41,7 +41,9 @@ impl Scenario for Fake {
         let rejection = status(-203).push("errMsg", Value::String("test reason".into()));
         peer.write_all(&frame(8, "WRITE", rejection)).unwrap();
         self.wait.lock().unwrap().recv_timeout(common::TIMEOUT).unwrap();
-        peer.write_all(&frame(101, "KICKOUT", status(0))).unwrap();
+        let kick = status(0).push("reason", Value::Int32(3))
+            .push("errMsg", Value::String("모바일 카카오톡에서 원격 로그아웃 하였습니다.".into()));
+        peer.write_all(&frame(101, "KICKOUT", kick)).unwrap();
         peer.flush().unwrap();
     }
 
@@ -77,12 +79,19 @@ impl Scenario for Fake {
             Ok(())
         });
         assert_eq!(result, Err(Error::SessionEnded("KICKOUT")));
+        let stopped = State::Stopped(result.unwrap_err());
+        let event = events::state(&stopped, 12, session.kickout.get());
+        assert_eq!(event["reason"], "KICKOUT");
+        assert_eq!(event["kick_reason"], 3);
+        assert_eq!(event["kick_message"], "모바일 카카오톡에서 원격 로그아웃 하였습니다.");
+        assert_eq!(session.typing(7), Err(Error::SessionEnded("KICKOUT")));
         let rows = worker.join().unwrap();
         assert_eq!(rows[0]["ok"], true);
         assert_eq!(rows[1]["result"][0]["message"], "hello");
         assert!(!rows[1].to_string().contains("private attachment"));
         assert_eq!(rows[2]["result"][0]["name"], "test");
         assert_eq!(rows[2]["result"][0]["type"], "Direct");
+        assert!(rows[2]["result"][0].get("team").is_none());
         assert_eq!(rows[2]["result"][0]["unread"], true);
         assert_eq!(rows[3]["error"]["code"], "raw_rejected");
         assert_eq!(rows[6]["error"]["code"], "status");
@@ -111,11 +120,22 @@ fn one_session_serves_cache_and_explicit_read_then_observes_kickout() {
 }
 
 #[test]
+fn kickout_keeps_zero_and_omits_missing_fields() {
+    let stopped = State::Stopped(Error::SessionEnded("KICKOUT"));
+    let kick = Kickout { reason: Some(0), message: None };
+    let event = events::state(&stopped, 7, Some(&kick));
+    assert_eq!(event["kick_reason"], 0);
+    assert!(event.get("kick_message").is_none());
+    let event = events::state(&stopped, 7, Some(&Kickout::default()));
+    assert!(event.get("kick_reason").is_none() && event.get("kick_message").is_none());
+}
+
+#[test]
 fn stop_state_never_includes_server_help_text_or_urls() {
     let error = Error::JoinRateLimited {
         err_msg: "secret".into(), err_url: "secret".into(), err_url_label: "secret".into(),
     };
-    let event = events::state(&State::Stopped(error), 7);
+    let event = events::state(&State::Stopped(error), 7, None);
     assert_eq!(event["status"], -336);
     assert!(!event.to_string().contains("secret"));
 }
@@ -146,4 +166,63 @@ fn reconnect_loads_saved_cursor_and_requires_explicit_renewal_opt_in() {
         *saved.last_log_id.get_mut(&9).unwrap() += 1;
     }
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[derive(Clone, Copy)]
+struct TeamRoom { first: bool }
+
+impl Scenario for TeamRoom {
+    fn serve<S: Read + Write>(self, mut peer: StreamOwned<ServerConnection, S>) {
+        request(&mut peer, 2, "LOGINLIST");
+        let room = Document::new().push("c", Value::Int64(7))
+            .push("t", Value::String("MultiChat".into())).push("mmr", Value::Int64(5));
+        let login = status(0).push("chatDatas", Value::Array(vec![Value::Document(room)]));
+        peer.write_all(&frame(2, "LOGINLIST", login)).unwrap();
+        exchange(&mut peer, 3, "SETST", winqt::setst(1));
+        let mut id = 4;
+        if self.first {
+            assert_eq!(request(&mut peer, id, "GETMETAS"), winqt::getmetas(&[7]));
+            let name = Document::new().push("type", Value::Int32(3)).push("content", Value::String("team".into()));
+            let team = Document::new().push("type", Value::Int32(15));
+            let row = Document::new().push("c", Value::Int64(7))
+                .push("ms", Value::Array(vec![Value::Document(name), Value::Document(team)]));
+            let reply = status(0).push("mss", Value::Array(vec![Value::Document(row)]));
+            peer.write_all(&frame(id, "GETMETAS", reply)).unwrap();
+            id += 1;
+        }
+        exchange(&mut peer, id, "GETTOKEN", winqt::gettoken());
+        request(&mut peer, id + 1, "BLSYNC");
+        exchange(&mut peer, id + 2, "MCHATLOGS", winqt::mchatlogs(&[7], &[0]));
+        if !self.first {
+            let name = Document::new().push("type", Value::Int32(3)).push("content", Value::String("new".into()));
+            let change = Document::new().push("chatId", Value::Int64(7)).push("meta", Value::Document(name));
+            peer.write_all(&frame(100, "CHGMETA", change)).unwrap();
+        }
+        peer.flush().unwrap();
+    }
+
+    fn check<S: TimedStream>(self, session: &mut Session<S>, _: Document) {
+        let chats = Command::Chats {}.execute(session, |_| unreachable!()).unwrap();
+        assert_eq!(chats[0]["name"], "team");
+        assert_eq!(chats[0]["team"], true);
+        if !self.first {
+            session.next_event(common::TIMEOUT).unwrap();
+            assert!(session.take_control_update());
+            assert_eq!(session.sync_state().rooms[&7].name.as_deref(), Some("new"));
+        }
+    }
+}
+
+#[test]
+fn old_room_fetches_metas_once_even_with_current_revision() {
+    let path = env::temp_dir().join(format!("loco-metas-{}.state", std::process::id()));
+    std::fs::write(&path, r#"{"user_id":12,"last_log_id":{},"meta_revision":{"7":5},"rooms":{"7":{"kind":"MultiChat"}}}"#).unwrap();
+    for first in [true, false] {
+        let mut cfg = SessionConfig::new(WIN_QT, 12, "device".into(), "test".into());
+        cfg.delays = loco::session::Delays::ZERO;
+        cfg.sync_state = state::load(&path, 12).unwrap();
+        let saved = run_session(cfg, TeamRoom { first });
+        state::save(&path, 12, &saved).unwrap();
+    }
+    std::fs::remove_file(path).unwrap();
 }

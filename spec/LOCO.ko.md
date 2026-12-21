@@ -173,7 +173,7 @@
 
 [추정] 구현은 이 시각들을 설정 가능한 목표로 사용한다. 앞선 응답이 늦으면 해당 응답을 받은 뒤 다음 요청을 보낸다. 고정된 서버 요구 시간인지 확인되지 않았다. BLSYNC는 응답을 기다리지 않고 다음 단계로 넘어가며 같은 번호로 뒤늦게 돌아온 응답은 검사한다. MEMBER와 GETTOKEN은 두 응답의 순서와 관계없이 번호를 대조한다.
 
-[추정] GETMETAS는 `chatData.c`별로 받은 `mmr`이 로그인 전 저장값과 다른 방을 고른다. 저장값이 없으면 0으로 본다. `mmr`이 없으면 기존 값을 유지한다. MEMBER는 전체 DirectChat의 상대방, 본인과 설정에 등록한 사용자를 아는 사람으로 보고 나머지 `i` 원소만 방별로 보낸다. 방이 여러 개면 마지막 MEMBER에 GETTOKEN을 붙이고, 대상이 없으면 GETTOKEN만 보낸다.
+[추정] GETMETAS는 `chatData.c`별로 받은 `mmr`이 로그인 전 저장값과 다른 방을 고른다. 저장값이 없으면 0으로 본다. `mmr`이 없으면 기존 값을 유지한다. Rust는 이전 버전에서 0보다 큰 리비전만 저장하고 메타를 읽지 않은 방도 일반 로그인 때 한 번 더 조회한다. 이름이 없는 방도 메타 배열을 읽었으면 같은 리비전에서 다시 조회하지 않는다. MEMBER는 전체 DirectChat의 상대방, 본인과 설정에 등록한 사용자를 아는 사람으로 보고 나머지 `i` 원소만 방별로 보낸다. 방이 여러 개면 마지막 MEMBER에 GETTOKEN을 붙이고, 대상이 없으면 GETTOKEN만 보낸다.
 
 [추정] GETMETAS, 방별 MEMBER, MCHATLOGS는 요청할 목록이 비었을 때 생략한다. MEMBER와 MCHATLOGS에서 정수는 값마다 int32로 표현할 수 있으면 int32, 그 밖에는 int64를 쓴다. 로그인 직후 표본에는 작은 채팅 ID나 큰 멤버 ID, 0이 아닌 `sinces` 사례가 없다. 큰 멤버 ID는 24절에서 확인했다. GETMETAS의 채팅 ID는 기존 int64 인코딩을 유지한다.
 
@@ -205,6 +205,12 @@
 
 [추정] 데몬은 온라인 상태가 60초 이상 이어진 뒤 재시도할 수 있는 통신 오류가 나면 직전 주소로 즉시 한 번만 접속한다. 더 짧은 세션이나 재접속 중 통신 오류에는 기존 대기 후 CHECKIN을 거친다. 주소는 메모리에만 둔다. CHANGESVR는 즉시 CHECKIN으로 돌아가고 KICKOUT 등 종료 오류는 재시도하지 않는다. 두 로그인 경로 모두 8.2절의 이력 위치를 쓴다.
 
+[관찰] KICKOUT 본문은 `status:i32, reason:i32, errMsg?:string`이다. 같은 계정으로 다른 PC에서 로그인했을 때는 `reason=0`이고 `errMsg`가 없었다. 폰에서 원격 로그아웃했을 때는 `reason=3`, `errMsg`는 “모바일 카카오톡에서 원격 로그아웃 하였습니다.”였다.
+
+[추정] 데몬은 KICKOUT 사유와 관계없이 재접속하지 않고 종료한다. `stopped` 이벤트와 마지막 로그에 받은 값만 `kick_reason`, `kick_message`로 남긴다. 다시 접속하려면 수동으로 로그인한다.
+
+[관찰] 공식 PC 앱에서 로그아웃하면 SETST 뒤 LOCO 연결이 닫혔다. 별도의 LOCO 로그아웃 메서드는 보이지 않았다.
+
 ## 9. 프로필 비교표
 
 | 근거 | 프로필 | 전송과 경로 | 계정·요청 특징 | 출처 |
@@ -226,17 +232,21 @@
 
 [관찰] 8.4절의 각 세션에서 PING 간격은 정확히 600초였다(한 세션 최장 2시간 관찰). 최초 로그인 시 SETST는 1, 약 180초간 입력이 없으면 2, 입력하면 다시 1로 바뀌었다. 한 세션에서 수십 차례 전환되기도 했다. 한 방만 `sinces=[0]`으로 다시 조회한 MCHATLOGS의 간격은 703~1800초로 불규칙했다(10.4절).
 
+[관찰] 공식 PC 앱의 일반 로그인 10회에서 CHECKIN을 기준으로 GET `more_settings`(약 −0.10초) → GET `friends/sync`(−0.06~+0.05초) → CHECKIN(0초) → LOGINLIST(약 +0.1초) → GET `zert/cert/v1/status/by-session`(약 +0.2초) → SETST 순이었다. 친구 동기화는 CHECKIN보다 조금 늦게 기록된 경우도 있었다.
+
 [관찰] 매 PING과 동시에 talk-pilsner에 GET `/ping`, `/talk/friends/sync`, `/talk/account/more_settings`를, katalk에 POST `/win_qt/friends/diff.json`을 보냈다. `/s2event/publish`는 1800초마다, `bolt/log`·tiara·sentry는 이벤트가 있을 때 전송했다. 광고 배너가 보이는 동안 약 62초마다 갱신하고 `bimp`·`vimp`로 노출을 보고했다.
 
-[추정] Rust의 `next_event`는 LOGINLIST를 기준으로 다른 송수신과 관계없이 600초마다 PING을 보낸다. 일반 로그인은 SETST 1을 보내고, `bg=true` 재접속은 첫 사용자 요청 직전까지 SETST를 생략한다. 발신 등 실제 사용자 요청 직전에 상태가 2이거나 알 수 없으면 1로 바꾸고, 일반 로그인 또는 마지막 사용자 요청 뒤 180초가 지나면 2로 바꾼다. 읽음·동기화는 상태를 바꾸지 않는다. 주기적으로 1로 바꾸거나 입력 시각을 무작위로 정해 활동을 꾸며내지 않는다. 호출자가 이벤트 처리를 멈추면 타이머도 처리되지 않는다.
+[추정] Rust의 `next_event`는 LOGINLIST를 기준으로 다른 송수신과 관계없이 600초마다 PING을 보낸다. 일반 로그인은 SETST 1을 보내고, `bg=true` 재접속은 첫 사용자 요청 직전까지 SETST를 생략한다. 상태가 2이거나 알 수 없으면 ACTION 전에 SETST 1을 한 번 보낸다. 입력 표시가 없는 발신도 전송 전에 상태를 확인한다. 입력과 발신 때마다 자리비움 타이머를 다시 시작하며 입력 표시 자체는 발신 횟수에 넣지 않는다. 일반 로그인이나 마지막 입력·발신 뒤 180초가 지나면 2로 바꾼다. 읽음·동기화는 상태를 바꾸지 않는다. 주기적으로 1로 바꾸거나 입력 시각을 무작위로 정해 활동을 꾸며내지 않는다. 호출자가 이벤트 처리를 멈추면 타이머도 처리되지 않는다.
 
-[추정] 데몬은 LOGINLIST 직후 talk-pilsner에 GET `/talk/account/more_settings?since=…&lastCalledAt=…`와 GET `/talk/friends/sync?since=…`를 차례로 보낸다. 이후 PING마다 GET `/ping` → 친구 동기화 → 설정 조회 → katalk의 POST `/win_qt/friends/diff.json` 순으로 요청한다. 친구 동기화의 `since`에는 직전 응답의 `syncTime`을, 설정 조회의 `since`와 `lastCalledAt`에는 직전 응답의 `since`와 직전 요청의 유닉스 시각(밀리초)을 넣는다.
+[추정] 데몬은 일반 로그인 때 CHECKIN 연결을 열기 전에 talk-pilsner에 GET `/talk/account/more_settings`와 GET `/talk/friends/sync`를 차례로 보낸다. 두 요청의 초기 `since`는 0이다. 조회에 실패해도 로그인을 계속한다. 선택 사항인 zert 조회는 LOGINLIST 뒤에 한다. `bg=true` 재접속에서는 로그인 HTTP 요청을 모두 생략하고, 켜 둔 경우 `/listen` 구독만 다시 연다. 두 경로 모두 이후 600초마다 PING을 보낼 때만 GET `/ping` → 친구 동기화 → 설정 조회 → katalk의 POST `/win_qt/friends/diff.json` 순으로 요청한다. 친구 동기화의 `since`에는 직전 응답의 `syncTime`을, 설정 조회의 `since`와 `lastCalledAt`에는 직전 응답의 `since`와 직전 요청의 유닉스 시각(밀리초)을 넣는다.
 
 [추정] `friends[].userId`를 모으고 `purgedFriends`를 제외한 뒤 JSON 배열을 URL 인코딩해 폼의 `friend_ids`로 보낸다. 응답의 `deleted_ids`와 `added_friends[].userId`도 반영한다. 친구 목록은 세션 메모리에만 두고 HTTP 본문은 추적 파일에 남기지 않는다. 이 요청은 SETST와 쓰기 횟수에 영향을 주지 않는다. 기기 식별자를 임의로 꾸미거나 사용 통계·광고 노출을 전송하지 않는다.
 
 ### 10.2 방 열기와 텍스트 발신
 
-[관찰] 요청 순서는 CHATONROOM(12) → NOTIREAD(13) → ACTION(14) → WRITE(15) → NOTIREAD(16)였다. 괄호 안은 패킷 번호다. 각 요청에 같은 번호로 응답이 왔다. 아래의 i32·i64는 각각 부호 있는 BSON int32·int64다.
+[관찰] 자리비움에서 입력을 시작하면 공식 앱은 SETST 1을 보내고 약 0.2~0.3초 뒤 ACTION을 보냈다.
+
+[관찰] 기존 표본의 요청 순서는 CHATONROOM(12) → NOTIREAD(13) → ACTION(14) → WRITE(15) → NOTIREAD(16)였다. 괄호 안은 패킷 번호다. 각 요청에 같은 번호로 응답이 왔다. 아래의 i32·i64는 각각 부호 있는 BSON int32·int64다.
 
 | 근거 | 메서드 | 요청 필드와 관찰값 | 응답 필드 |
 |---|---|---|---|
@@ -753,6 +763,10 @@
 4. POST `/alcatraz/v1/chat/create`의 본문은 `{backup,memberIds[],memberKeys[{encPrivateKey,encSymmetricKey,exchangePublicKey,userId}],name,permission{INVITE},privateKey,profileImageUrl,publicKey}`였다.
 
 [관찰] 생성 직후 한 번 본 SYNCCREATE는 `{chatId,hostId,chatRoom}`이었다. `chatRoom`에는 `chatId,members,activeMemberIds[],watermarks[],lastMessage,lastUpdatedAt,lastLogId,newMessageCount,type,pushAlert,metaRevisions,metas[]`가 왔다. 방 유형은 `MultiChat`, 메타 항목은 `{type,revision,authorId,content,updatedAt}`이었다. 메타 3은 방 이름, 15의 내용은 `{warehouse:true,hostId,revision}`이었다. 이어 FEED 18(팀채팅 시작)을 받았다.
+
+[관찰] 팀채팅의 LOGINLIST 행에는 방 이름이 없었다. GETMETAS 응답의 `mss`에는 방별 메타 배열이 있었고 유형 3의 `content`가 방 이름이었다.
+
+[관찰] `mss` 원소의 키는 `c:i64`(방 ID)와 `ms`(메타 배열)이고, 메타의 키는 `type:i32, revision:i64, authorId:i64, content:str, updatedAt:i32`다(2026-12-22 Rust 세션). Rust는 GETMETAS·SYNCCREATE·CHGMETA에서 유형 3으로 이름을 갱신하고 유형 15가 있으면 `chats`에 `team: true`를 표시한다.
 
 [관찰] CHATONROOM과 WRITE·MSG는 일반 그룹과 같았다. TLS 안의 LOCO 본문에서 `type=1,scope=1`의 평문과 같은 형식의 멘션 첨부를 확인했다. [추정] 방별 키는 ‘팀 데이터’ 저장소(warehouse)를 보호하는 용도로 보인다. [미확인] 유료 톡클라우드 백업은 켜지 않아 실제 키 사용처는 확인하지 못했다.
 

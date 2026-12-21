@@ -24,6 +24,8 @@ pub struct RoomInfo {
     pub name: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub team: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub metas_parsed: bool,
     pub link_id: Option<i64>,
     pub opt: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -103,6 +105,22 @@ impl<S: TimedStream> Session<S> {
 }
 
 impl RoomInfo {
+    pub(super) fn apply_meta(&mut self, meta: &Document) -> bool {
+        match (optional_int(meta, "type"), meta.get("content")) {
+            (Ok(Some(3)), Some(Value::String(name))) => self.name = Some(name.clone()),
+            (Ok(Some(15)), _) => self.team = true,
+            _ => return false,
+        }
+        true
+    }
+
+    fn apply_metas(&mut self, metas: &[Value]) {
+        for meta in metas {
+            if let Value::Document(meta) = meta { self.apply_meta(meta); }
+        }
+        self.metas_parsed = true;
+    }
+
     fn apply_link(&mut self, link: &OpenLink) {
         // [추정] Ignore snapshots older than the transfer, including late replies.
         if self.otk.is_some_and(|old| old > link.otk) { return; }
@@ -345,18 +363,21 @@ impl SyncState {
         let last = optional_int(doc, "lastLogId")?.unwrap_or(0);
         self.room_info(chat, doc)?;
         self.advance(chat, last);
-        let room = self.rooms.entry(chat).or_default();
         if let Some(Value::Array(metas)) = doc.get("metas") {
-            for meta in metas {
-                let Value::Document(meta) = meta else { continue };
-                match (optional_int(meta, "type")?, meta.get("content")) {
-                    (Some(3), Some(Value::String(name))) => room.name = Some(name.clone()),
-                    (Some(15), _) => room.team = true,
-                    _ => (),
-                }
-            }
+            self.rooms.entry(chat).or_default().apply_metas(metas);
         }
         Ok(())
+    }
+
+    pub(super) fn getmetas(&mut self, reply: &Document) {
+        let Some(Value::Array(rows)) = reply.get("mss") else { return };
+        for row in rows {
+            let Value::Document(row) = row else { continue };
+            let Ok(Some(chat)) = optional_int(row, "c") else { continue };
+            if let (Some(room), Some(Value::Array(metas))) = (self.rooms.get_mut(&chat), row.get("ms")) {
+                room.apply_metas(metas);
+            }
+        }
     }
 
     pub(super) fn room_list(&mut self, reply: &Document) -> Result<()> {

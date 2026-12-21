@@ -11,6 +11,7 @@ Output stays local in captures/ (gitignored): it contains account tokens.
 
 import json
 import os
+import re
 import struct
 import time
 
@@ -34,6 +35,18 @@ def _body(raw):
         return raw.decode("utf-8")
     except UnicodeDecodeError:
         return {"hex": raw.hex()}
+
+
+# Never store login passwords or My비밀번호 material, in form or JSON bodies.
+_SECRET = r"(?:password|hashedPin|pinEncryptedPrivateKey|pinHmac)"
+
+
+def _request_body(raw):
+    body = _body(raw)
+    if not isinstance(body, str):
+        return body
+    body = re.sub(rf"(^|&)({_SECRET}=)[^&]*", r"\1\2<redacted>", body)
+    return re.sub(rf'("{_SECRET}"\s*:\s*)"(?:[^"\\]|\\.)*"', r'\1"<redacted>"', body)
 
 
 def _loco_header(data):
@@ -61,7 +74,7 @@ def response(flow: http.HTTPFlow):
             "client_alpn": (flow.client_conn.alpn or b"").decode("ascii", "replace"),
             "client_alpn_offers": [a.decode("ascii", "replace") for a in (flow.client_conn.alpn_offers or [])],
             "request_headers": list(flow.request.headers.items(multi=True)),
-            "request_body": _body(flow.request.raw_content),
+            "request_body": _request_body(flow.request.raw_content),
             "status": flow.response.status_code,
             "response_headers": list(flow.response.headers.items(multi=True)),
             "response_body": _body(flow.response.raw_content)})

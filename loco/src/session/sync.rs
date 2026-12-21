@@ -291,7 +291,11 @@ impl SyncState {
             };
             self.advance(id, last.max(nested));
             if let Some(mmr) = optional_int(chat, "mmr")? {
-                if previous.meta_revision.get(&id).copied().unwrap_or(0) != mmr {
+                let changed = previous.meta_revision.get(&id).copied().unwrap_or(0) != mmr;
+                let room = self.rooms.entry(id).or_default();
+                // A resumed login can advance mmr without fetching the new metas.
+                if changed { room.metas_parsed = false; }
+                if changed || (mmr > 0 && !room.metas_parsed) {
                     plan.metas.push(id);
                 }
                 self.meta_revision.insert(id, mmr);

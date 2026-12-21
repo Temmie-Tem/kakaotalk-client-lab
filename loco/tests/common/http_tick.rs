@@ -4,11 +4,12 @@ use std::sync::{Arc, atomic::{AtomicU64, AtomicUsize, Ordering::SeqCst}};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 #[derive(Clone)]
-struct Clock(Arc<AtomicU64>);
+struct Clock(Arc<AtomicU64>, &'static str);
 
 impl Scenario for Clock {
     fn serve<S: Read + Write>(self, mut s: StreamOwned<ServerConnection, S>) {
-        request(&mut s, 2, "LOGINLIST");
+        let login = request(&mut s, 2, "LOGINLIST");
+        assert_eq!(login.get("oauthToken"), Some(&Value::String(self.1.into())));
         s.write_all(&frame(2, "LOGINLIST", status(0))).unwrap();
         for id in [3, 6] {
             exchange(&mut s, id, "GETTOKEN", winqt::gettoken());
@@ -40,7 +41,7 @@ pub(super) fn run(mut cfg: SessionConfig, count: usize,
     cfg.post_login = false;
     cfg.write_limits.per_minute = 0;
     let clock = Arc::new(AtomicU64::new(0));
-    let case = Clock(clock.clone());
+    let case = Clock(clock.clone(), if cfg.renewal.is_some() { "new" } else { "old" });
     let start = Instant::now();
     cfg.room_clock = Arc::new(move || start + Duration::from_secs(clock.load(SeqCst)));
     let requests = Arc::new(AtomicUsize::new(0));

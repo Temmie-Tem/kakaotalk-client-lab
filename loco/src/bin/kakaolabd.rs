@@ -9,7 +9,7 @@ mod ipc;
 use commands::{failure, success, Rate};
 use ipc::{Hub, Job, Server};
 use loco::local::{log, Account};
-use loco::session::{Session, SessionConfig, SyncState};
+use loco::session::{Kickout, Session, SessionConfig, SyncState};
 use loco::supervisor::{self, Driver, State};
 use loco::transport::TimedStream;
 use loco::{state, Error, Result};
@@ -18,10 +18,12 @@ use std::env;
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 struct Daemon {
     account: Account,
+    kickout: Arc<OnceLock<Kickout>>,
     initial: Option<SessionConfig>,
     last_target: Option<(String, u16)>,
     user: i64,
@@ -121,6 +123,7 @@ impl Driver for Daemon {
             }
         };
         if resume { cfg.resume_target = self.last_target.take(); }
+        self.kickout = cfg.kickout.clone();
         let (session, login) = Session::login(cfg)?;
         if !matches!(login.get("chatDatas"), Some(loco::bson::Value::Array(_))) {
             return Err(Error::Malformed("LOGINLIST chatDatas"));
@@ -151,7 +154,7 @@ impl Driver for Daemon {
             self.jobs = Some(rx);
             Some(tx)
         } else { None };
-        let event = events::state(&state, self.user);
+        let event = events::state(&state, self.user, self.kickout.get());
         log(&event);
         self.hub.transition(event, tx);
     }
@@ -160,7 +163,7 @@ impl Driver for Daemon {
     fn jitter(&mut self) -> u32 { OsRng.next_u32() }
 }
 
-fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
+fn run() -> std::result::Result<ExitCode, Box<dyn std::error::Error>> {
     let max = match env::var("KAKAOLAB_WRITES_PER_MINUTE") {
         Err(env::VarError::NotPresent) => 20,
         other => other.ok().and_then(|s| s.parse().ok()).filter(|n| (1..=20).contains(n))
@@ -170,21 +173,23 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let (account, mut cfg) = Account::open()?;
     let user = cfg.user_id;
     prepare_login(&mut cfg, renew, &account.state_path())?;
-    let hub = Hub::new(events::state(&State::Connecting, user));
+    let hub = Hub::new(events::state(&State::Connecting, user, None));
     hub.cache_offline(&cfg.sync_state);
     let mut daemon = Daemon { account, initial: Some(cfg), last_target: None, user, renew, start: Instant::now(), hub: hub.clone(),
-        jobs: None, rate: Rate::new(max) };
+        kickout: Arc::default(), jobs: None, rate: Rate::new(max) };
     let _server = Server::start(user, hub)?;
     let error = supervisor::run(&mut daemon);
     if error == Error::SessionEnded("KICKOUT") && env::var("KAKAOLAB_KICKOUT_OK").as_deref() == Ok("1") {
-        return Ok(());
+        return Ok(ExitCode::SUCCESS);
     }
+    // Keep the detailed stopped event as the last line on KICKOUT.
+    if daemon.kickout.get().is_some() { return Ok(ExitCode::FAILURE); }
     Err(events::reason(&error).into())
 }
 
 fn main() -> ExitCode {
     match run() {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         Err(error) => { log(error); ExitCode::FAILURE }
     }
 }

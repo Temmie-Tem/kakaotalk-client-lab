@@ -91,9 +91,11 @@ fn chats(state: &SyncState) -> Value {
     let ids: BTreeSet<_> = state.rooms.keys().chain(state.last_log_id.keys()).chain(state.read_watermarks.keys()).collect();
     Value::Array(ids.into_iter().map(|&id| {
         let room = state.rooms.get(&id);
-        json!({ "chat_id": id, "type": room.and_then(|r| r.kind.as_ref()),
+        let mut row = json!({ "chat_id": id, "type": room.and_then(|r| r.kind.as_ref()),
             "name": room.and_then(|r| r.name.as_ref()), "unread": state.has_unread(id),
-            "last_log_id": state.last_log(id), "watermark": state.read_position(id) })
+            "last_log_id": state.last_log(id), "watermark": state.read_position(id) });
+        if room.is_some_and(|r| r.team) { row["team"] = json!(true); }
+        row
     }).collect())
 }
 

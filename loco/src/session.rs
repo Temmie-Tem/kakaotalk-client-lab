@@ -13,7 +13,7 @@ pub use sync::{BotList, MsgIdCounter, ReactionState, RecentLogs, SyncState, RECE
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{self, ErrorKind};
 use std::net::{SocketAddr, TcpStream};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use rustls::RootCertStore;
@@ -118,7 +118,15 @@ impl WriteWindow {
 
 pub type HttpTransport = Box<dyn FnMut(&crate::http::Request<'_>) -> Result<crate::http::Response> + Send>;
 
+#[derive(Debug, Default)]
+pub struct Kickout {
+    pub reason: Option<i32>,
+    pub message: Option<String>,
+}
+
 pub struct SessionConfig {
+    /// Shared with the owner so a KICKOUT during login also reaches the stop event.
+    pub kickout: Arc<OnceLock<Kickout>>,
     pub profile: ClientProfile,
     pub user_id: i64,
     pub duuid: String,
@@ -132,7 +140,7 @@ pub struct SessionConfig {
     pub pilsner_zert: bool,
     /// Experimental streaming GET on the media connection after LOGINLIST.
     pub pilsner_listen: bool,
-    /// Fetch settings and friend deltas at login and each periodic PING.
+    /// Fetch settings and friend deltas before CHECKIN and at each periodic PING.
     pub http_tick: bool,
     trace: Option<crate::Trace>,
     loco_proxy: Option<SocketAddr>,
@@ -205,6 +213,7 @@ impl SessionConfig {
     pub fn new(profile: ClientProfile, user_id: i64, duuid: String, oauth_token: String) -> Self {
         let (media_transport, streaming) = pilsner::transport(crate::http::Client::default());
         Self {
+            kickout: Arc::default(),
             profile,
             user_id,
             duuid,
@@ -314,6 +323,7 @@ pub struct Session<S: TimedStream = TcpStream> {
     /// mark a command read and reply right after without the reply being refused as too soon.
     receipts: WriteWindow,
     ended: Option<&'static str>,
+    pub kickout: Arc<OnceLock<Kickout>>,
     ping_start: Instant,
     last_ping: u64,
     last_setst: Option<i32>,
@@ -358,7 +368,7 @@ impl<S: TimedStream> Session<S> {
     }
 
     fn login_routed(
-        cfg: SessionConfig,
+        mut cfg: SessionConfig,
         mut connect: impl FnMut(&Route, String, Option<RootCertStore>) -> Result<LocoConn<S>>,
     ) -> Result<(Self, Document)> {
         let mut leg = |route: &Route, name: String| -> Result<LocoConn<S>> {
@@ -403,6 +413,23 @@ impl<S: TimedStream> Session<S> {
             ..Default::default()
         };
         let mut resumed = cfg.resume_target.is_some();
+        let mut media = media::Client {
+            profile: cfg.profile,
+            duuid: cfg.duuid.clone(),
+            access: cfg.oauth_token,
+            send: match cfg.trace.clone() {
+                None => cfg.media_transport,
+                Some(trace) => {
+                    let mut send = cfg.media_transport;
+                    Box::new(move |req| trace.dispatch(req, &mut send))
+                }
+            },
+        };
+        let mut http_tick = cfg.http_tick.then(http_tick::State::default);
+        if !resumed {
+            http_tick = http_tick.and_then(|state| state.login(&mut media, &mut cfg.renewal, cfg.trace.as_ref()));
+        }
+        let oauth_token = std::mem::take(&mut media.access);
         let (conn, loco_target) = open(cfg.resume_target)?;
         let mut session = Self {
             conn,
@@ -411,19 +438,8 @@ impl<S: TimedStream> Session<S> {
             renewal: cfg.renewal,
             zert: None,
             subscription: None,
-            http_tick: cfg.http_tick.then(http_tick::State::default),
-            media: Some(media::Client {
-                profile: cfg.profile,
-                duuid: cfg.duuid.clone(),
-                access: String::new(),
-                send: match cfg.trace.clone() {
-                    None => cfg.media_transport,
-                    Some(trace) => {
-                        let mut send = cfg.media_transport;
-                        Box::new(move |req| trace.dispatch(req, &mut send))
-                    }
-                },
-            }),
+            http_tick,
+            media: Some(media),
             queued: VecDeque::new(),
             ping_start: (cfg.room_clock)(),
             last_ping: 0,
@@ -447,6 +463,7 @@ impl<S: TimedStream> Session<S> {
                 ..Default::default()
             },
             ended: None,
+            kickout: cfg.kickout,
         };
         // A host flag saved before a mobile transfer cannot authorize deletion.
         for room in session.state.rooms.values_mut() {
@@ -456,7 +473,7 @@ impl<S: TimedStream> Session<S> {
         }
         let mut login = LoginList {
             duuid: cfg.duuid,
-            oauth_token: cfg.oauth_token,
+            oauth_token,
             chat_ids: vec![],
             max_ids: vec![],
             last_token_id: 0,
@@ -494,8 +511,8 @@ impl<S: TimedStream> Session<S> {
         let mut known = cfg.known_user_ids;
         known.insert(cfg.user_id);
         let plan = session.state.login_plan(&login, &previous, known)?;
-        session.start_pilsner(cfg.pilsner_zert, cfg.pilsner_listen, cfg.streaming)?;
-        session.run_http_tick(true)?;
+        // The PC app skips the zert check on reconnect. An opted-in /listen must be reopened.
+        session.start_pilsner(cfg.pilsner_zert && !resumed, cfg.pilsner_listen, cfg.streaming)?;
         if cfg.post_login {
             if resumed {
                 session.send_request("GETTOKEN", winqt::gettoken())?;
@@ -591,6 +608,10 @@ impl<S: TimedStream> Session<S> {
 
     fn record_write(&mut self) -> Result<()> {
         self.writes.record()?;
+        self.user_activity()
+    }
+
+    fn user_activity(&mut self) -> Result<()> {
         if !self.delays.away.is_zero() && self.last_setst != Some(1) {
             self.control(Control::Presence(1))?;
         }
@@ -739,7 +760,14 @@ impl<S: TimedStream> Session<S> {
             Err(e) => return Err(e.into()),
         };
         match packet.header.method.as_str() {
-            "KICKOUT" => self.ended = Some("KICKOUT"),
+            "KICKOUT" => {
+                self.ended = Some("KICKOUT");
+                let body = Document::decode(&packet.body).unwrap_or_default();
+                let _ = self.kickout.set(Kickout {
+                    reason: match body.get("reason") { Some(Value::Int32(n)) => Some(*n), _ => None },
+                    message: match body.get("errMsg") { Some(Value::String(s)) => Some(s.clone()), _ => None },
+                });
+            }
             "CHANGESVR" => self.ended = Some("CHANGESVR"),
             _ => (),
         }
@@ -813,6 +841,15 @@ impl<S: TimedStream> Session<S> {
             }
         }
         match &incoming {
+            Push::Other { method, body } if method == "CHGMETA" => {
+                if let (Ok(Some(chat)), Some(Value::Document(meta))) =
+                    (winqt::optional_int(body, "chatId"), body.get("meta"))
+                {
+                    if let Some(room) = self.state.rooms.get_mut(&chat) {
+                        self.control_dirty |= room.apply_meta(meta);
+                    }
+                }
+            }
             Push::Other { method, body } if method == "SYNCCREATE" => {
                 self.state.sync_create(body)?;
                 self.control_dirty = true;
@@ -1038,6 +1075,7 @@ impl<S: TimedStream> Session<S> {
         let id = self.send(method, &body)?;
         let packet = self.wait_replies(vec![(id, method)], member_chat)?;
         match method {
+            "GETMETAS" => self.state.getmetas(&Document::decode(&packet.body)?),
             "CREATELINK" | "CREATE" | "LCHATLIST" | "CHATINFO" | "LOGINLIST" => {
                 self.state.room_list(&Document::decode(&packet.body)?)?;
             }
@@ -1111,7 +1149,7 @@ impl<S: TimedStream> Session<S> {
                 if tick > self.last_ping {
                     self.control(Control::Ping)?;
                     self.last_ping = tick;
-                    self.run_http_tick(false)?;
+                    self.run_http_tick()?;
                     continue;
                 }
                 let offset = elapsed - Duration::from_secs(tick * self.ping_interval);
@@ -1298,10 +1336,13 @@ impl<S: TimedStream> Session<S> {
 
     /// Announce one typing interval. Call again while composing a longer message.
     pub fn typing(&mut self, chat_id: i64) -> Result<()> {
+        self.active()?;
         let body = match self.state.wire_link(chat_id)? {
             Some(link) => winqt::action_open(chat_id, link),
             None => winqt::action(chat_id, 1),
         };
+        if self.state.is_read_only(chat_id) { return Err(Error::Kicked); }
+        self.user_activity()?;
         self.send_request("ACTION", body)?;
         Ok(())
     }

@@ -1,6 +1,6 @@
 //! Explicit display fields only. Never serialize raw BSON, credentials, signed
 //! attachments, call signaling, access codes or Pilsner response bodies.
-use loco::session::SyncState;
+use loco::session::{Kickout, SyncState};
 use loco::supervisor::State;
 use loco::winqt::{display_text, display_url, ChatLog, Push, VoiceRoomMeta};
 use loco::Error;
@@ -14,7 +14,7 @@ pub fn reason(error: &Error) -> String {
     }
 }
 
-pub fn state(state: &State, user: i64) -> Value {
+pub fn state(state: &State, user: i64, kickout: Option<&Kickout>) -> Value {
     let (name, error) = match state {
         State::Connecting => ("connecting", None),
         State::Online => ("online", None),
@@ -24,6 +24,10 @@ pub fn state(state: &State, user: i64) -> Value {
     };
     let mut v = json!({ "event": "state", "state": name, "user_id": user });
     if let State::Backoff(wait) = state { v["delay_ms"] = json!(wait.as_millis()); }
+    if let (State::Stopped(Error::SessionEnded("KICKOUT")), Some(kick)) = (state, kickout) {
+        if let Some(n) = kick.reason { v["kick_reason"] = json!(n); }
+        if let Some(msg) = &kick.message { v["kick_message"] = json!(msg); }
+    }
     if let Some(e) = error {
         v["reason"] = json!(reason(e));
         v["code"] = json!(e.code());

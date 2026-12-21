@@ -137,6 +137,7 @@ fn run_with_state(case: Case, previous: SyncState) -> SyncState {
         Case::Full => {
             cfg.sync_state.last_log_id.insert(8, 15);
             cfg.sync_state.meta_revision.insert(7, 3);
+            cfg.sync_state.rooms.entry(7).or_default().metas_parsed = true;
             cfg.known_user_ids.insert(25);
             cfg.write_limits.min_interval = Duration::ZERO;
             cfg.write_limits.per_minute = 4;
@@ -440,7 +441,8 @@ impl Scenario for Case {
         let id = if self == Self::Full { 24 } else { 12 };
         assert_eq!(request(&mut s, id, "SETST"), winqt::setst(2));
         let stop = if self == Self::Full { "KICKOUT" } else { "CHANGESVR" };
-        s.write_all(&frame(901, stop, status(0))).unwrap();
+        let odd = status(0).push("reason", Value::String("3".into())).push("errMsg", Value::Bool(true));
+        s.write_all(&frame(901, stop, odd)).unwrap();
         s.flush().unwrap();
     }
 
@@ -594,6 +596,10 @@ impl Scenario for Case {
         let end = session.send_request("SETST", winqt::setst(2));
         let stop = if self == Self::Full { "KICKOUT" } else { "CHANGESVR" };
         assert_eq!(end, Err(Error::SessionEnded(stop)));
+        if self == Self::Full {
+            let kick = session.kickout.get().unwrap();
+            assert!(kick.reason.is_none() && kick.message.is_none());
+        }
         assert_eq!(session.send_text(7, "stop"), Err(Error::SessionEnded(stop)));
     }
 }
@@ -643,11 +649,11 @@ fn activity_and_idle_presence_across_direct_resume_with_saved_cursor() {
         assert_eq!(request(&mut s, 12, "SYNCMSG"), winqt::syncmsg(7, 0, 0, 0));
         let sync = status(0).push("isOK", Value::Bool(true)).push("chatLogs", Value::Null);
         s.write_all(&frame(12, "SYNCMSG", sync)).unwrap();
-        exchange(&mut s, 13, "ACTION", winqt::action(7, 1));
-        assert_eq!(request(&mut s, 14, "SETST"), winqt::setst(1));
+        assert_eq!(request(&mut s, 13, "SETST"), winqt::setst(1));
+        exchange(&mut s, 14, "ACTION", winqt::action(7, 1));
         // WRITE must arrive before we acknowledge the presence change.
         let reply = written(&mut s, 15, 81);
-        s.write_all(&[frame(14, "SETST", status(0)), reply].concat()).unwrap();
+        s.write_all(&[frame(13, "SETST", status(0)), reply].concat()).unwrap();
         exchange(&mut s, 16, "NOTIREAD", winqt::notiread(7, 81));
         exchange(&mut s, 17, "NOTIREAD", winqt::notiread(7, 81));
         exchange(&mut s, 18, "PING", winqt::ping());
@@ -686,13 +692,34 @@ fn activity_and_idle_presence_across_direct_resume_with_saved_cursor() {
         cfg.room_clock = Arc::new(move || start + Duration::from_secs(now.load(Ordering::SeqCst)));
         cfg
     };
+    let calls = Arc::new(AtomicU64::new(0));
+    let mut cfg = config();
+    cfg.write_limits.per_minute = 1;
+    cfg.http_tick = true;
+    let count = calls.clone();
+    cfg.media_transport = Box::new(move |req| {
+        assert_eq!(req.method, "GET");
+        let body = match count.fetch_add(1, Ordering::SeqCst) {
+            0 => {
+                assert_eq!(req.path, "/talk/account/more_settings?since=0&lastCalledAt=0");
+                r#"{"since":1}"#
+            }
+            1 => {
+                assert_eq!(req.path, "/talk/friends/sync?since=0");
+                r#"{"syncTime":1}"#
+            }
+            _ => panic!("unexpected HTTP"),
+        };
+        Ok(loco::http::Response { status: 200, body: body.into(), headers: vec![] })
+    });
     let mut sockets = [(route, c1), (chat, c2), (chat, c3)].into_iter();
     let mut dial = |addr| {
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
         let (expected, socket) = sockets.next().unwrap();
         assert_eq!(addr, expected);
         Ok(socket)
     };
-    let (mut session, _) = Session::login_with_dialer(config(), &mut dial).unwrap();
+    let (mut session, _) = Session::login_with_dialer(cfg, &mut dial).unwrap();
     let tick = |s: &mut Session<common::Pipes>, seconds| {
         clock.store(seconds, Ordering::SeqCst);
         assert_eq!(s.next_event(Duration::ZERO).unwrap(), None);
@@ -715,9 +742,21 @@ fn activity_and_idle_presence_across_direct_resume_with_saved_cursor() {
 
     let mut cfg = config();
     cfg.resume_target = Some(session.loco_target().clone());
+    cfg.http_tick = true;
+    cfg.pilsner_zert = true;
+    cfg.pilsner_listen = true;
+    // Only the opted-in stream reopens: no login GETs and no zert check.
+    let listened = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = listened.clone();
+    cfg.media_transport = Box::new(move |req| {
+        assert_eq!(req.path, "/listen", "unexpected resume HTTP");
+        count.fetch_add(1, Ordering::SeqCst);
+        Ok(loco::http::Response { status: 200, headers: vec![], body: vec![] })
+    });
     cfg.sync_state.last_log_id.insert(7, 15);
     drop(session);
     let (mut session, _) = Session::login_with_dialer(cfg, dial).unwrap();
+    assert_eq!(listened.load(Ordering::SeqCst), 1);
     assert!(matches!(session.next_event(TIMEOUT).unwrap(), Some(Push::Other { method, .. }) if method == "SYNCCREATE"));
     assert!(session.take_control_update());
     assert_eq!(session.sync_state().last_log(8), 33);

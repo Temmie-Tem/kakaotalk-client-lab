@@ -18,10 +18,10 @@ kakaolabd  연결별 IPC 스레드 ↔ 명령 큐와 이벤트 구독
 
 - 처음에는 CHECKIN을 거친다. 60초 이상 온라인이던 세션의 통신 오류에는 메모리에 둔 직전 호스트·포트로 한 번 바로 접속해 LOGINLIST(`bg=true`) → GETTOKEN → MCHATLOGS만 보낸다(SETST·GETMETAS·MEMBER·BLSYNC 생략). 두 경로 모두 LOGINLIST 후 기존 커서로 MCHATLOGS 동기화를 수행한다. 로그인 직후와 변경 시 동기화 상태를 0600 파일에 원자적으로 교체한다. 저장에 실패하면 중단한다. 최근 로그와 첨부가 들어 있으므로 외부에 공유하지 않는다.
 - `connecting → online → disconnected → backoff → connecting` 순으로 복구한다. 바로 재접속할 수 없거나 재접속 중 통신 오류가 나면 5초부터 두 배씩 늘리고 0~20% 무작위 지연을 더한다. 최대 구간은 250~300초이며 10분 연속 온라인이면 초기화한다. CHANGESVR는 대기 없이 CHECKIN부터 다시 시작한다.
-- LOGINLIST부터 다른 송수신과 관계없이 600초마다 PING을 보낸다. 30초 안에 답이 없으면 연결을 끊는다. 데몬은 로그인 직후와 PING 때 [HTTP로 설정과 친구 목록을 동기화](spec/LOCO.ko.md#101-ping과-상태)한다. `KAKAOLAB_HTTP_TICK=0`으로 이 HTTP 요청만 끈다. 친구 ID는 세션 메모리에만 둔다. HTTP 401은 자동 갱신을 허용한 경우에만 한 번 갱신하고 해당 요청만 한 번 다시 보낸다. 갱신할 수 없는 401이나 429·−336이면 그 세션의 HTTP 주기 요청만 중단한다.
-- 일반 로그인은 SETST 1을 보낸다. `bg=true` 재접속에서는 로그인 시 SETST를 생략하고 첫 사용자 요청 직전에 1을 보낸다. 발신 등 실제 사용자 요청 직전에 상태가 2면 1로 바꾸고, 일반 로그인 또는 마지막 사용자 요청 뒤 180초가 지나면 `next_event`에서 2(자리비움)로 바꾼다. 읽음·동기화는 상태를 바꾸지 않는다. 주기적으로 1로 바꾸거나 입력 시각을 무작위로 정해 활동을 꾸며내지 않는다. `Delays.away`가 0이면 일반 로그인 때만 SETST 1을 보낸다.
-- SYNCCREATE(새로 만들어지거나 초대된 방)의 `chatRoom`에서 방 종류·최근 로그 위치·활성 멤버·이름(메타 3)·팀채팅 표시(메타 15)를 `SyncState`에 반영한다. 방 목록 전용 이벤트는 없으며 `chats`와 `history`로 확인한다.
-- KICKOUT은 `stopped`와 원인을 알리고 종료한다. 공식 클라이언트와 서로 재접속하지 않도록 외부에서도 무조건 재시작하지 않는다. 기본 종료 코드는 1이며 `KAKAOLAB_KICKOUT_OK=1`일 때만 0이다. 로그인 오류와 사용자 요청의 서버 제한(-336, HTTP 429 등)도 상태를 알리고 멈춘다.
+- LOGINLIST부터 다른 송수신과 관계없이 600초마다 PING을 보낸다. 30초 안에 답이 없으면 연결을 끊는다. 데몬은 일반 로그인 때 CHECKIN 연결 전에 설정 → 친구 순으로 조회하고 이후 PING마다 [HTTP 동기화](spec/LOCO.ko.md#101-ping과-상태)를 한다. `KAKAOLAB_HTTP_TICK=0`으로 이 동기화만 끈다. 선택 사항인 zert 조회는 LOGINLIST 뒤에 한다. `bg=true` 재접속 때는 로그인 HTTP 요청을 모두 생략하고, 켜 둔 경우 `/listen` 구독만 다시 연다. 친구 ID는 세션 메모리에만 둔다. HTTP 401은 자동 갱신을 허용한 경우에만 한 번 갱신하고 해당 요청만 한 번 다시 보낸다. 갱신할 수 없는 401이나 429·−336이면 그 세션의 HTTP 주기 요청만 중단한다.
+- 일반 로그인은 SETST 1을 보낸다. `bg=true` 재접속에서는 로그인 시 SETST를 생략하고 첫 사용자 요청 직전에 1을 보낸다. 입력할 때 상태가 1이 아니면 ACTION 전에 SETST 1을 보낸다. 발신 직전에도 확인하되 중복 전송하지 않는다. 입력은 발신 횟수에 넣지 않는다. 일반 로그인 또는 마지막 입력·발신 뒤 180초가 지나면 `next_event`에서 2(자리비움)로 바꾼다. 읽음·동기화는 상태를 바꾸지 않는다. 주기적으로 1로 바꾸거나 입력 시각을 무작위로 정해 활동을 꾸며내지 않는다. `Delays.away`가 0이면 일반 로그인 때만 SETST 1을 보낸다.
+- SYNCCREATE(새로 만들어지거나 초대된 방)의 `chatRoom`에서 방 종류·최근 로그 위치·활성 멤버·이름(메타 3)·팀채팅 표시(메타 15)를 `SyncState`에 반영한다. GETMETAS와 CHGMETA에서도 이름과 팀채팅 표시를 갱신한다. 방 목록 전용 이벤트는 없으며 `chats`와 `history`로 확인한다.
+- KICKOUT은 사유와 관계없이 종료한다. `stopped` 이벤트와 마지막 로그에는 받은 경우에만 `kick_reason`(정수)과 `kick_message`(문자열)를 넣는다. 공식 클라이언트와 서로 재접속하지 않도록 외부에서도 무조건 재시작하지 않는다. 기본 종료 코드는 1이며 `KAKAOLAB_KICKOUT_OK=1`일 때만 0이다. 로그인 오류와 사용자 요청의 서버 제한(-336, HTTP 429 등)도 상태를 알리고 멈춘다.
 - **데몬의 자동 갱신은 기본으로 꺼져 있다.** `KAKAOLAB_AUTO_RENEW=1`은 refresh token이 있을 때 LOGINLIST -950이나 위 동기화 요청의 HTTP 401에 한 번 갱신을 허용한다. -950을 만료로 보는 것은 추정이다. 갱신하면 공유 토큰이 바뀌어 공식 클라이언트가 로그아웃된다. HTTP 401이나 다른 상태를 근거로 쓰기 요청을 다시 보내지 않는다.
 - 기존 `KAKAOLAB_PROXY`, `KAKAOLAB_PROXY_LOCO`, `KAKAOLAB_CA`, `KAKAOLAB_PILSNER_ZERT`, `KAKAOLAB_PILSNER_LISTEN`, `KAKAOLAB_TRACE`를 지원한다. 프록시는 인증 정보를 볼 수 있으며 추적 파일에는 메시지와 서명된 URL 등이 남을 수 있다.
 
@@ -52,7 +52,7 @@ kakaolabd  연결별 IPC 스레드 ↔ 명령 큐와 이벤트 구독
 |---|---|---|
 | `status` | `{}` | `State` (현재 상태 이벤트 전체) |
 | `subscribe` | `{}` | `{"subscribed":true}` 다음 줄부터 현재 `State`와 후속 이벤트 |
-| `chats` | `{}` | `[{chat_id, type:str/null, name:str/null, unread:bool, last_log_id, watermark}]` |
+| `chats` | `{}` | `[{chat_id, type:str/null, name:str/null, team?:true, unread:bool, last_log_id, watermark}]` |
 | `history` | `{chat_id, limit?:1..100}` | `[Log]` |
 | `inspect` | `{chat_id, log_id}` | `Log`에 `type_name:str`, `attachment` 추가 |
 | `send` | `{chat_id, text:str}` | `Write` |

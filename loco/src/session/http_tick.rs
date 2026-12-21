@@ -109,34 +109,14 @@ impl State {
         }
         Ok(())
     }
-}
 
-impl<S: TimedStream> Session<S> {
-    pub(super) fn run_http_tick(&mut self, login: bool) -> Result<()> {
-        use Call::*;
-        let Some(mut state) = self.http_tick.take() else { return Ok(()) };
-        let mut client = self.media.take().unwrap();
-        let mut renewal = self.renewal.take();
-        let trace = self.trace.clone();
-        let mut run = |calls: &[Call]| state.run(&mut client, &mut renewal, trace.as_ref(), calls);
-        let mut loco = Ok(());
-        let result = if login {
-            run(&[Settings, Sync])
-        } else {
-            // The blocking HTTP timeout alone can consume the PING deadline.
-            // Keep reading control replies and queue pushes until the worker returns.
-            std::thread::scope(|scope| {
-                let worker = std::thread::Builder::new().spawn_scoped(scope, || run(&[Ping, Sync, Settings, Diff]))?;
-                while !worker.is_finished() && self.pending.values().any(|(_, due)| due.is_some()) {
-                    loco = self.receive(Instant::now() + Duration::from_millis(10))
-                        .and_then(|packet| packet.map_or(Ok(()), |p| self.push(&p)));
-                    if loco.is_err() { break; }
-                }
-                worker.join().unwrap()
-            })
-        };
-        self.media = Some(client);
-        self.renewal = renewal;
+    pub(super) fn login(mut self, client: &mut media::Client, renewal: &mut Option<Renewal>,
+                        trace: Option<&Trace>) -> Option<Self> {
+        let result = self.run(client, renewal, trace, &[Call::Settings, Call::Sync]);
+        self.after(result)
+    }
+
+    fn after(self, result: Result<()>) -> Option<Self> {
         if let Err(error) = result {
             let status = match error {
                 Error::HttpStatus(code) => i32::from(code),
@@ -144,9 +124,36 @@ impl<S: TimedStream> Session<S> {
                 _ => 0, // No usable status.
             };
             crate::local::log(format_args!("HTTP tick status={status}"));
-            if matches!(status, 401 | 429 | -336) { return loco; }
+            if matches!(status, 401 | 429 | -336) { return None; }
         }
-        self.http_tick = Some(state);
+        Some(self)
+    }
+}
+
+impl<S: TimedStream> Session<S> {
+    pub(super) fn run_http_tick(&mut self) -> Result<()> {
+        use Call::*;
+        let Some(mut state) = self.http_tick.take() else { return Ok(()) };
+        let mut client = self.media.take().unwrap();
+        let mut renewal = self.renewal.take();
+        let trace = self.trace.clone();
+        let mut loco = Ok(());
+        // The blocking HTTP timeout alone can consume the PING deadline.
+        // Keep reading control replies and queue pushes until the worker returns.
+        let result = std::thread::scope(|scope| {
+            let worker = std::thread::Builder::new().spawn_scoped(scope, || {
+                state.run(&mut client, &mut renewal, trace.as_ref(), &[Ping, Sync, Settings, Diff])
+            })?;
+            while !worker.is_finished() && self.pending.values().any(|(_, due)| due.is_some()) {
+                loco = self.receive(Instant::now() + Duration::from_millis(10))
+                    .and_then(|packet| packet.map_or(Ok(()), |p| self.push(&p)));
+                if loco.is_err() { break; }
+            }
+            worker.join().unwrap()
+        });
+        self.media = Some(client);
+        self.renewal = renewal;
+        self.http_tick = state.after(result);
         loco
     }
 }

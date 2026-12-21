@@ -3,6 +3,7 @@
 친구와의 대화가 있는 실계정으로 VM에 로그인할 때는 `kakao_log.py` 대신
 `card_schema.py`만 실행합니다. 저장소 루트에서 아래 명령을 사용하세요.
 WireGuard 설정 파일 경로는 기존 VM과 같은 경로로 지정합니다.
+원본 로거 `kakao_log.py`는 `password`와 My비밀번호 필드를 가리지만 토큰과 메시지 본문은 그대로 기록합니다. `mitmdump`가 중지된 동안에는 VM에서 네트워크를 사용할 수 없습니다.
 
 ```sh
 .toolchain/mitm/bin/mitmdump -q --set confdir=pc/mitm/conf \
