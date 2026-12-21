@@ -99,7 +99,10 @@ impl<'a> Reader<'a> {
                 } else {
                     self.value(depth)?
                 };
-                if fields.insert(key, value).is_some() {
+                // The server appends emoticonItemPath even when the sender supplied it.
+                let repeated = matches!((fields.get(&key), &value),
+                    (Some(JsonValue::Text(old)), JsonValue::Text(new)) if old == new);
+                if !repeated && fields.insert(key, value).is_some() {
                     return Err(Error::Malformed("duplicate attachment JSON key"));
                 }
                 self.space();

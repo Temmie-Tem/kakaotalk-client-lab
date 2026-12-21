@@ -229,6 +229,14 @@ fn flat_attachment_optional_fields_and_unicode() {
 }
 
 #[test]
+fn server_repeated_item_path_is_accepted_only_when_equal() {
+    let icon = Emoticon::parse(r#"{"path":"1.emot_001.png","emoticonItemPath":"1.emot_001.png","width":540,"name":"n","emoticonItemPath":"1.emot_001.png","xconVersion":1,"type":"image/png","height":540}"#).unwrap();
+    assert_eq!((icon.path.as_str(), icon.width, icon.height), ("1.emot_001.png", Some(540), Some(540)));
+    assert!(Emoticon::parse(r#"{"path":"a","path":"b"}"#).is_err());
+    assert!(Emoticon::parse(r#"{"path":"a","width":1,"width":1}"#).is_err());
+}
+
+#[test]
 fn malformed_attachments_are_rejected() {
     for input in [
         "", "null", "[]", "{}", r#"{"path":null}"#, r#"{"path":1}"#,
