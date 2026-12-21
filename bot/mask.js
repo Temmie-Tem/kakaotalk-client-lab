@@ -26,8 +26,12 @@ function mask(value, key, parent) {
     // Keep custom schemes and the original path, stripping userinfo as well.
     const url = value.trim();
     if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(url)) {
-      return url.replace(/[?#].*$/s, '?…').replace(/^((?:[a-z][a-z\d+.-]*:)?\/\/)[^/]*@/i, '$1');
+      return url.replace(/[?#].*$/s, '?…').replace(/^((?:[a-z][a-z\d+.-]*:)?\/\/)[^/]*@/i, '$1')
+        .replace(/\d{9,}/g, '<id>');
     }
+    // Relative paths ("/a/b/123…?fp=…") carry IDs and access queries too.
+    if (/^\/[^\s]*$/.test(url)) return url.replace(/[?#].*$/s, '?…').replace(/\d{9,}/g, '<id>');
+    return value.replace(/\d{9,}/g, '<id>');
   }
   return value;
 }

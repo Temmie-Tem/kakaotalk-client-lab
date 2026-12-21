@@ -188,6 +188,6 @@ test('raw preserves command spacing and shares the reply limits', async t => {
   now += 2000;
   await push(message('!raw y'));
   assert.deepEqual(writes.map(w => w.cmd), ['send_raw', 'reply']);
-  assert.deepEqual(writes[0].args, { chat_id: 7, type: 1, msg: '[bot] a  b\n c' });
+  assert.deepEqual(writes[0].args, { chat_id: 7, type: 1, msg: 'a  b\n c [bot]' });
   assert.deepEqual(logs, ['dropped raw in 7 (cooldown)', 'dropped raw in 7 (minute limit)']);
 });

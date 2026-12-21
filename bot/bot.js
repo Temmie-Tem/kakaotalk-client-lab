@@ -120,7 +120,8 @@ export class Bot {
     this.#attempts.push(now);
     try {
       if (action === 'raw') {
-        if (typeof value.msg === 'string' && value.msg) value = { ...value, msg: this.#marker + value.msg };
+        // Suffix, not prefix: richText/spoilers offsets in extra count from the start of msg.
+        if (typeof value.msg === 'string' && value.msg) value = { ...value, msg: `${value.msg} ${this.#marker.trim()}` };
         return await this.#client.sendRaw(chatId, value);
       }
       if (action === 'forward') {

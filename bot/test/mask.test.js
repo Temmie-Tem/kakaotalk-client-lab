@@ -42,3 +42,8 @@ test('reply source IDs, long numeric object keys and nested tokens are masked', 
   assert.equal(maskAttachment('https://example.org?signed'), 'https://example.org?…');
   assert.equal(maskAttachment('mailto:test@example.org?body=private'), 'mailto:test@example.org?…');
 });
+
+test('relative paths and embedded long numbers are masked', () => {
+  const masked = maskAttachment({ DID: '/abc/def/123456789012345?fp=chp-secret', ME: 'call 01012345678 now?', U: 'https://h/x/123456789012?q=1' });
+  assert.deepEqual(masked, { DID: '/abc/def/<id>?…', ME: 'call <id> now?', U: 'https://h/x/<id>?…' });
+});

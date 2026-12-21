@@ -42,7 +42,7 @@ KAKAOLAB_BOT_CHATS=123456789 node bot/examples/inspect.js
 !send {"type":1,"msg":"@이름 안녕","extra":{"mentions":[{"at":[1],"len":2,"user_id":<id>}]}}
 ```
 
-`type`은 양의 정수, `extra`는 객체 또는 객체를 담은 JSON 문자열이다. 봇은 본문에 `[bot] `을 붙여 같은 방에 보내고 성공 답장은 생략한다. [데몬](../ARCH.ko.md#명령)은 서명된 카드의 재전송을 막기 위해 첨부의 중첩 객체와 배열에서도 `A`, `K`, `ka` 키를 거부한다.
+`type`은 양의 정수, `extra`는 객체 또는 객체를 담은 JSON 문자열이다. 봇은 본문 **끝**에 ` [bot]`을 붙여 같은 방에 보내고(앞에 붙이면 `richText`·`spoilers`의 위치값이 밀린다) 성공 답장은 생략한다. [데몬](../ARCH.ko.md#명령)은 서명된 카드의 재전송을 막기 위해 첨부의 중첩 객체와 배열에서도 `A`, `K`, `ka` 키를 거부한다.
 
 ## 사용 범위와 제한
 
