@@ -80,8 +80,12 @@
 | 33 | 미기록 | 팀채팅 수신 | 입력 표시·텍스트·읽음 처리 | SYNCACTION → MSG(유형 1) → 자동 NOTIREAD | LOCO | |
 | 34 | 로그인 600초 뒤 | 주기 동기화 | PING과 HTTP 요청 4건 | PING과 함께 `ping`·`friends/sync`·`more_settings`·`friends/diff.json` 모두 HTTP 200 | LOCO·HTTP | |
 | 35 | 미기록 | 폰에서 원격 로그아웃 | 데몬 종료 | KICKOUT `reason=3` 수신 후 재접속 없이 종료 | LOCO·데몬 로그 | |
+| 36 | 수정 뒤 로그인 | 로그인 HTTP 순서와 방 이름 | 공식 앱과 같은 순서·이름 표시 | `more_settings` → `friends/sync` → CHECKIN → LOGINLIST, `chats`에 팀채팅방 이름과 `team` 표시 | LOCO·HTTP·IPC | |
+| 37 | 자리비움에서 | 팀채팅 발신 | 상태가 먼저 바뀜 | SETST 1 → ACTION → WRITE, 폰에서 수신 확인 | LOCO·상대 폰 | |
+| 38 | 미기록 | 팀채팅에서 봇 `!help` | 봇 답장 | 답장(유형 26) 표시 | 상대 폰 | |
+| 39 | 미기록 | `!send`로 `😀ab굵게`, `bold=[[3,2]]` | 위치 단위 구분 | `b굵`이 굵게 표시됨. 시작 위치는 UTF-16 단위 | 상대 폰(Android) | |
 
-[미확인] Rust의 즉시 재접속(`bg=true`)은 아직 실서버에서 시험하지 않았다. 위 시험 뒤 수정한 KICKOUT 상세 사유 표시, SETST 1 → ACTION 순서, 로그인 HTTP 순서와 재접속 시 생략, GETMETAS의 방 이름·팀채팅 표시 네 건은 오프라인에서만 검증했다.
+[미확인] Rust의 즉시 재접속(`bg=true`)은 아직 실서버에서 시험하지 않았다. 재접속 시 로그인 HTTP 생략과 KICKOUT 상세 사유 표시도 오프라인에서만 검증했다. 29~35번 뒤에 고친 로그인 HTTP 순서, SETST 1 → ACTION 순서, 방 이름 표시는 36·37번에서 확인했다.
 
 ## 3. 요약
 
