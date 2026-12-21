@@ -223,3 +223,23 @@ fn explicit_renewal_keeps_original_loco_connection() {
 fn interleaved_member_error_does_not_renew() {
     login_case("member", &[-950], Case::MemberError);
 }
+
+#[test]
+fn http_tick_renews_once_and_replays_only_the_unauthorized_request() {
+    let f = Fixture::new("tick");
+    let mut cfg = f.config();
+    cfg.http_tick = true;
+    super::http_tick::run(cfg, 4, |step, req| {
+        let auth = if step < 2 { "old-device" } else { "new-device" };
+        assert!(req.headers.contains(&("authorization", auth.into())));
+        match step {
+            0 => (200, r#"{"since":1}"#),
+            1 | 2 => {
+                assert_eq!(req.path, "/talk/friends/sync?since=0");
+                if step == 1 { (401, "{}") } else { (200, r#"{"syncTime":1}"#) }
+            }
+            _ => { assert_eq!(req.path, "/ping"); (429, "{}") }
+        }
+    });
+    f.check_saved();
+}

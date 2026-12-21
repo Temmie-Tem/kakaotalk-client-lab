@@ -32,7 +32,8 @@ impl<S: TimedStream> Session<S> {
         // KICKED can also arrive while waiting for the opening NOTIREAD.
         if self.state.is_read_only(chat) { return Err(Error::Kicked); }
 
-        let auth = format!("{}-{}", self.media.access, self.media.duuid);
+        let media = self.media.as_ref().unwrap();
+        let auth = format!("{}-{}", media.access, media.duuid);
         let request = if add {
             let now = SystemTime::now().duration_since(UNIX_EPOCH)
                 .map_err(|_| Error::Malformed("reaction timestamp"))?;

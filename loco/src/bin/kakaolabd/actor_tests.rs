@@ -121,6 +121,13 @@ fn stop_state_never_includes_server_help_text_or_urls() {
 }
 
 #[test]
+fn http_tick_defaults_on_unless_disabled() {
+    assert!(http_tick_enabled(None));
+    assert!(http_tick_enabled(Some("1")));
+    assert!(!http_tick_enabled(Some("0")));
+}
+
+#[test]
 fn reconnect_loads_saved_cursor_and_requires_explicit_renewal_opt_in() {
     let root = env::temp_dir().join(format!("loco-actor-{}", std::process::id()));
     std::fs::create_dir(&root).unwrap();

@@ -1,6 +1,7 @@
-//! Blocking Windows Qt session. The caller drives idle PINGs and room ticks via next_event.
+//! Blocking Windows Qt session. The caller drives periodic PINGs and room ticks via next_event.
 
 mod edit;
+mod http_tick;
 mod media;
 mod pilsner;
 mod reaction;
@@ -131,6 +132,8 @@ pub struct SessionConfig {
     pub pilsner_zert: bool,
     /// Experimental streaming GET on the media connection after LOGINLIST.
     pub pilsner_listen: bool,
+    /// Fetch settings and friend deltas at login and each periodic PING.
+    pub http_tick: bool,
     trace: Option<crate::Trace>,
     loco_proxy: Option<SocketAddr>,
     /// None resolves the ticket service at login time.
@@ -146,7 +149,7 @@ pub struct SessionConfig {
     pub delays: Delays,
     /// Acknowledge incoming MSGs in open rooms. Explicit open/send receipts remain.
     pub auto_read: bool,
-    /// Monotonic clock for room ticks and away status. Transport deadlines always use real time.
+    /// Monotonic clock for PING, room ticks and away status. Transport deadlines always use real time.
     pub room_clock: Arc<dyn Fn() -> Instant + Send + Sync>,
     pub write_limits: WriteLimits,
 }
@@ -213,6 +216,7 @@ impl SessionConfig {
             streaming,
             pilsner_zert: false,
             pilsner_listen: false,
+            http_tick: false,
             checkin_target: None,
             resume_target: None,
             loco_sni: "kakao.com".into(),
@@ -294,7 +298,8 @@ pub struct Session<S: TimedStream = TcpStream> {
     loco_target: (String, u16),
     trace: Option<crate::Trace>,
     renewal: Option<Renewal>,
-    media: media::Client,
+    media: Option<media::Client>,
+    http_tick: Option<http_tick::State>,
     zert: Option<winqt::ZertStatus>,
     subscription: Option<pilsner::Subscription>,
     queued: VecDeque<Push>,
@@ -309,10 +314,11 @@ pub struct Session<S: TimedStream = TcpStream> {
     /// mark a command read and reply right after without the reply being refused as too soon.
     receipts: WriteWindow,
     ended: Option<&'static str>,
-    idle_since: Instant,
+    ping_start: Instant,
+    last_ping: u64,
     last_setst: Option<i32>,
     away_at: Option<Instant>,
-    ping_interval: Duration,
+    ping_interval: u64,
     control_dirty: bool,
     // Control traffic is independent of the application's current request.
     pending: HashMap<u32, (Control, Option<Instant>)>,
@@ -405,7 +411,8 @@ impl<S: TimedStream> Session<S> {
             renewal: cfg.renewal,
             zert: None,
             subscription: None,
-            media: media::Client {
+            http_tick: cfg.http_tick.then(http_tick::State::default),
+            media: Some(media::Client {
                 profile: cfg.profile,
                 duuid: cfg.duuid.clone(),
                 access: String::new(),
@@ -416,13 +423,14 @@ impl<S: TimedStream> Session<S> {
                         Box::new(move |req| trace.dispatch(req, &mut send))
                     }
                 },
-            },
+            }),
             queued: VecDeque::new(),
-            idle_since: Instant::now(),
+            ping_start: (cfg.room_clock)(),
+            last_ping: 0,
             last_setst: None,
             away_at: None,
             control_dirty: false,
-            ping_interval: Duration::from_secs(cfg.profile.ping_interval_secs),
+            ping_interval: cfg.profile.ping_interval_secs,
             pending: HashMap::new(),
             state: cfg.sync_state,
             user_id: cfg.user_id,
@@ -477,7 +485,7 @@ impl<S: TimedStream> Session<S> {
             }
             (Err(error), _) => return Err(error),
         };
-        session.media.access = login.oauth_token;
+        session.media.as_mut().unwrap().access = login.oauth_token;
         let start = Instant::now();
         if cfg.post_login && !resumed {
             session.arm_away()?;
@@ -487,6 +495,7 @@ impl<S: TimedStream> Session<S> {
         known.insert(cfg.user_id);
         let plan = session.state.login_plan(&login, &previous, known)?;
         session.start_pilsner(cfg.pilsner_zert, cfg.pilsner_listen, cfg.streaming)?;
+        session.run_http_tick(true)?;
         if cfg.post_login {
             if resumed {
                 session.send_request("GETTOKEN", winqt::gettoken())?;
@@ -504,10 +513,7 @@ impl<S: TimedStream> Session<S> {
     /// refresh token rotated. No automatic timer or HTTP request replay.
     pub fn renew_token(&mut self) -> Result<bool> {
         self.active()?;
-        let renewal = self.renewal.as_mut().ok_or(Error::Malformed("missing refresh_token"))?;
-        let (access, rotated) = renewal.renew(self.trace.as_ref())?;
-        self.media.access = access;
-        Ok(rotated)
+        self.media.as_mut().unwrap().renew(&mut self.renewal, self.trace.as_ref())
     }
 
     /// Logical LOCO endpoint, independent of the underlying proxy socket.
@@ -635,7 +641,7 @@ impl<S: TimedStream> Session<S> {
         if let ("SETST", Some(&Value::Int32(st))) = (method, body.get("st")) {
             self.last_setst = Some(st);
         }
-        self.idle_since = Instant::now();
+        if method == "LOGINLIST" { self.ping_start = (self.room_clock)(); }
         Ok(packet.header.packet_id)
     }
 
@@ -732,7 +738,6 @@ impl<S: TimedStream> Session<S> {
             }
             Err(e) => return Err(e.into()),
         };
-        self.idle_since = Instant::now();
         match packet.header.method.as_str() {
             "KICKOUT" => self.ended = Some("KICKOUT"),
             "CHANGESVR" => self.ended = Some("CHANGESVR"),
@@ -1099,6 +1104,22 @@ impl<S: TimedStream> Session<S> {
             .ok_or(Error::Malformed("timeout"))?;
         loop {
             let mut until = deadline;
+            if self.ping_interval != 0 && !self.pending.values().any(|p| matches!(p.0, Control::Ping)) {
+                // Coalesce missed periods without moving the LOGINLIST anchor.
+                let elapsed = (self.room_clock)().saturating_duration_since(self.ping_start);
+                let tick = elapsed.as_secs() / self.ping_interval;
+                if tick > self.last_ping {
+                    self.control(Control::Ping)?;
+                    self.last_ping = tick;
+                    self.run_http_tick(false)?;
+                    continue;
+                }
+                let offset = elapsed - Duration::from_secs(tick * self.ping_interval);
+                let remaining = Duration::from_secs(self.ping_interval) - offset;
+                if let Some(wake) = Instant::now().checked_add(remaining) {
+                    until = until.min(wake);
+                }
+            }
             if let Some(due) = self.away_at {
                 let remaining = due.saturating_duration_since((self.room_clock)());
                 if remaining.is_zero() {
@@ -1135,18 +1156,6 @@ impl<S: TimedStream> Session<S> {
             }
             if self.subscription.is_some() {
                 until = until.min(Instant::now() + Duration::from_millis(100));
-            }
-            if !self.pending.values().any(|p| matches!(p.0, Control::Ping)) && !self.ping_interval.is_zero() {
-                let due = self
-                    .idle_since
-                    .checked_add(self.ping_interval)
-                    .ok_or(Error::Malformed("PING interval"))?;
-                let now = Instant::now();
-                if due <= now && now < deadline {
-                    self.control(Control::Ping)?;
-                } else {
-                    until = due.min(until);
-                }
             }
             if let Some(packet) = self.receive(until)? {
                 self.push(&packet)?;

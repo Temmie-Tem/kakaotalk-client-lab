@@ -151,3 +151,13 @@ fn http_scope_is_request_local_and_restored_on_error() {
     assert!(Trace::current(&a).is_none());
     assert_eq!(fs::metadata(&f.0).unwrap().len(), 0);
 }
+
+#[test]
+fn http_tick_bodies_stay_out_of_traces() {
+    let f = Fixture::new("http-tick");
+    for path in ["/talk/friends/sync?since=0", "/win_qt/friends/diff.json", "/talk/account/more_settings?since=0", "/ping"] {
+        let req = Request::new("POST", "local.test", path, vec![]);
+        assert_eq!(f.1.body(&req, b"friend_ids=%5B42%5D", false)["masked"], true);
+        assert_eq!(f.1.body(&req, br#"{"friends":[{"userId":42}]}"#, true)["masked"], true);
+    }
+}

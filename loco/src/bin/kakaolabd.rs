@@ -32,10 +32,15 @@ struct Daemon {
     rate: Rate,
 }
 
+fn http_tick_enabled(setting: Option<&str>) -> bool {
+    setting != Some("0")
+}
+
 // Session::login can renew on LOGINLIST -950 whenever a handle is present.
 // Remove the handle before *each* login unless the owner explicitly opted in.
 fn prepare_login(cfg: &mut SessionConfig, renew: bool, path: &Path) -> Result<()> {
     if !renew { cfg.renewal = None; }
+    cfg.http_tick = http_tick_enabled(env::var("KAKAOLAB_HTTP_TICK").ok().as_deref());
     cfg.sync_state = state::load(path, cfg.user_id).map_err(|_| Error::Malformed("sync state load failed"))?;
     Ok(())
 }

@@ -84,8 +84,9 @@ pub(super) struct Subscription {
 impl<S: TimedStream> Session<S> {
     pub(super) fn start_pilsner(&mut self, zert: bool, listen: bool, streaming: Weak<dyn StreamingClient>) -> Result<()> {
         if !zert && !listen { return Ok(()); }
-        let auth = format!("{}-{}", self.media.access, self.media.duuid);
-        let profile = self.media.profile;
+        let media = self.media.as_ref().unwrap();
+        let auth = format!("{}-{}", media.access, media.duuid);
+        let profile = media.profile;
         let get = |path| Request {
             method: "GET", host: PILSNER, path, body: vec![],
             headers: pilsner_headers(&profile, "*/*", &auth, None),

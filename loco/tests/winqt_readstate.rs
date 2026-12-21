@@ -263,6 +263,7 @@ fn closed_open_idle_new_log_tick_close_self_read_and_reopen() {
     let case = ReadState(clock.clone());
     let mut cfg = SessionConfig::new(WIN_QT, ME, "test-device".into(), "test-token".into());
     cfg.post_login = false;
+    cfg.profile.ping_interval_secs = 0; // This peer scripts room ticks only.
     let start = Instant::now();
     cfg.room_clock = Arc::new(move || start + Duration::from_secs(clock.load(Ordering::SeqCst)));
     // The window starts after three cached logs. The lower bound is excluded.

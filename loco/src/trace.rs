@@ -296,7 +296,11 @@ impl Trace {
     fn body(&self, req: &Request<'_>, bytes: &[u8], response: bool) -> Json {
         const CAP: usize = 64 * 1024;
         let len = bytes.len();
-        let renewal = req.path.split('?').next() == Some("/win_qt/account/renew_token.json");
+        let path = req.path.split('?').next().unwrap_or_default();
+        if matches!(path, "/ping" | "/talk/friends/sync" | "/talk/account/more_settings" | "/win_qt/friends/diff.json") {
+            return json!({"len": len, "masked": true});
+        }
+        let renewal = path == "/win_qt/account/renew_token.json";
         let device = &self.0.duuid;
         // Renewal also carries credentials in the form and JSON response.
         let mut sanitized;

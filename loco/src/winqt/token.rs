@@ -11,9 +11,15 @@ const HOST: &str = "katalk.kakao.com";
 const INVALID: Error = Error::Malformed("renewal response");
 
 pub fn request(profile: &ClientProfile, access: &str, duuid: &str, refresh: &str) -> Request<'static> {
+    form(profile, access, duuid, "/win_qt/account/renew_token.json",
+        "grant_type=refresh_token&refresh_token=", refresh)
+}
+
+pub(crate) fn form<'a>(profile: &ClientProfile, access: &str, duuid: &str,
+                   path: &'a str, prefix: &str, value: &str) -> Request<'a> {
     use std::fmt::Write;
-    let mut body = String::from("grant_type=refresh_token&refresh_token=");
-    for b in refresh.bytes() {
+    let mut body = String::from(prefix);
+    for b in value.bytes() {
         match b {
             b' ' => body.push('+'),
             b'*' | b'-' | b'.' | b'_' | b'0'..=b'9' | b'A'..=b'Z' | b'a'..=b'z' => body.push(b.into()),
@@ -23,7 +29,7 @@ pub fn request(profile: &ClientProfile, access: &str, duuid: &str, refresh: &str
     Request {
         method: "POST",
         host: HOST,
-        path: "/win_qt/account/renew_token.json",
+        path,
         headers: vec![
             ("Host", HOST.into()),
             ("Accept", "*/*".into()),

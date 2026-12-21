@@ -97,7 +97,7 @@ fn exercise<S: TimedStream>(session: &mut Session<S>, login: Document) {
     session.open_room(7).unwrap();
     assert_eq!(session.send_request("ACTION", winqt::action(7, 1)), Err(Error::Status(-31)));
     let Some(Push::DecUnread(read)) = session.next_event(TIMEOUT).unwrap() else {
-        panic!("expected a push after two idle PINGs")
+        panic!("expected a push after two periodic PINGs")
     };
     assert_eq!((read.chat_id, read.user_id, read.watermark), (7, 17, 81));
     session.mark_read(7, 81).unwrap();
@@ -105,7 +105,7 @@ fn exercise<S: TimedStream>(session: &mut Session<S>, login: Document) {
 }
 
 #[test]
-fn two_tls_connections_interleaved_pushes_and_idle_ping() {
+fn two_tls_connections_interleaved_pushes_and_periodic_ping() {
     run(Case::Raw);
 }
 
@@ -597,6 +597,9 @@ impl Scenario for Case {
         assert_eq!(session.send_text(7, "stop"), Err(Error::SessionEnded(stop)));
     }
 }
+
+#[path = "common/http_tick.rs"]
+mod http_tick;
 
 #[path = "common/renewal.rs"]
 mod renewal;

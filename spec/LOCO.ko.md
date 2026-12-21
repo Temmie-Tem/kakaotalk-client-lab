@@ -228,9 +228,11 @@
 
 [관찰] 매 PING과 동시에 talk-pilsner에 GET `/ping`, `/talk/friends/sync`, `/talk/account/more_settings`를, katalk에 POST `/win_qt/friends/diff.json`을 보냈다. `/s2event/publish`는 1800초마다, `bolt/log`·tiara·sentry는 이벤트가 있을 때 전송했다. 광고 배너가 보이는 동안 약 62초마다 갱신하고 `bimp`·`vimp`로 노출을 보고했다.
 
-[추정] Rust의 `next_event`는 송수신 없이 600초가 지나면 PING을 보낸다. 통신이 계속되면 공식 앱의 고정 주기와 달라질 수 있다. 일반 로그인은 SETST 1을 보내고, `bg=true` 재접속은 첫 사용자 요청 직전까지 SETST를 생략한다. 발신 등 실제 사용자 요청 직전에 상태가 2이거나 알 수 없으면 1로 바꾸고, 일반 로그인 또는 마지막 사용자 요청 뒤 180초가 지나면 2로 바꾼다. 읽음·동기화는 상태를 바꾸지 않는다. 주기적으로 1로 바꾸거나 입력 시각을 무작위로 정해 활동을 꾸며내지 않는다. 호출자가 이벤트 처리를 멈추면 타이머도 처리되지 않는다.
+[추정] Rust의 `next_event`는 LOGINLIST를 기준으로 다른 송수신과 관계없이 600초마다 PING을 보낸다. 일반 로그인은 SETST 1을 보내고, `bg=true` 재접속은 첫 사용자 요청 직전까지 SETST를 생략한다. 발신 등 실제 사용자 요청 직전에 상태가 2이거나 알 수 없으면 1로 바꾸고, 일반 로그인 또는 마지막 사용자 요청 뒤 180초가 지나면 2로 바꾼다. 읽음·동기화는 상태를 바꾸지 않는다. 주기적으로 1로 바꾸거나 입력 시각을 무작위로 정해 활동을 꾸며내지 않는다. 호출자가 이벤트 처리를 멈추면 타이머도 처리되지 않는다.
 
-[추정] 기기 식별자를 임의로 꾸미거나 사용 통계·광고 노출을 전송하지 않는다. HTTP 600초 주기 요청은 구현하지 않았고 응답 데이터를 실제로 쓸 때만 도입을 검토한다.
+[추정] 데몬은 LOGINLIST 직후 talk-pilsner에 GET `/talk/account/more_settings?since=…&lastCalledAt=…`와 GET `/talk/friends/sync?since=…`를 차례로 보낸다. 이후 PING마다 GET `/ping` → 친구 동기화 → 설정 조회 → katalk의 POST `/win_qt/friends/diff.json` 순으로 요청한다. 친구 동기화의 `since`에는 직전 응답의 `syncTime`을, 설정 조회의 `since`와 `lastCalledAt`에는 직전 응답의 `since`와 직전 요청의 유닉스 시각(밀리초)을 넣는다.
+
+[추정] `friends[].userId`를 모으고 `purgedFriends`를 제외한 뒤 JSON 배열을 URL 인코딩해 폼의 `friend_ids`로 보낸다. 응답의 `deleted_ids`와 `added_friends[].userId`도 반영한다. 친구 목록은 세션 메모리에만 두고 HTTP 본문은 추적 파일에 남기지 않는다. 이 요청은 SETST와 쓰기 횟수에 영향을 주지 않는다. 기기 식별자를 임의로 꾸미거나 사용 통계·광고 노출을 전송하지 않는다.
 
 ### 10.2 방 열기와 텍스트 발신
 
