@@ -377,6 +377,8 @@
 
 [추정] `Session::send_emoticon`은 관찰된 20번 발신 형식인 `animated-sticker/digital-item`과 360×360 크기만 허용한다. 다른 분류나 크기는 방 열기와 읽음 통지 전에 거부한다. 이는 구현 범위이며 서버의 크기 제한은 미확인이다. 25번은 수신만 지원한다. 파일 경로만으로 상품 종류나 실제 크기를 판별하지 않는다.
 
+[관찰] 2026-12-22 휴대전화가 보낸 12번의 첨부(`alt,emoticonItemPath,name,path,type="image/png"`)를 그대로 `extra`에 넣고 빈 `msg`로 type 12 WRITE를 보내자 서버가 수락했고 Android 앱에 이모티콘이 표시됐다. 발신 계정이 보유한 이모티콘으로만 시험했다. PC 공식 앱의 12번 발신 형식은 여전히 관찰하지 못했다.
+
 ### 11.2 휴대전화 발신 메시지 수신
 
 [관찰] `loco/vectors/winqt_emoticon.json`에 있는 MSG 두 건과 `loco/vectors/winqt_emoticon_large.json`에 있는 대형 이모티콘 MSG 세 건 모두 `chatLog.attachment`가 JSON 문자열이었다. 공통 키는 `path`, `alt`, `emoticonItemPath`, `name`, `type`이다. 각 메시지에서 두 경로 값은 같았다. 휴대전화 첨부의 `type`에는 이미지 MIME 형식이, PC 발신 `extra.type`에는 상품 분류가 들어 있었다.

@@ -45,6 +45,7 @@ test('inspect example requires a chat list and exact reply commands with a valid
   await push('!help');
   assert.equal(calls.length, 5);
   assert.equal(replies().length, 5);
+  assert.match(replies().at(-1), /!send.*!fmt.*owner/);
   for (const text of replies()) assert.match(text, /^\[bot\] .*답장.*!json.*!copy/);
 });
 
@@ -134,12 +135,40 @@ test('forwards and replies consume the same cooldown and minute budget', async t
   assert.deepEqual(calls.filter(c => c.cmd !== 'inspect').map(c => c.cmd), ['forward', 'reply']);
 });
 
-test('send requires a configured owner', async t => {
+test('send and fmt require a configured owner', async t => {
   for (const owners of ['', '111']) {
-    const { push, replies } = await setup(t, { owners });
+    const warnings = [];
+    const { push, replies, calls } = await setup(t, { owners, log: message => warnings.push(message) });
+    if (!owners) assert.match(warnings[0], /!send.*!fmt/);
     await push('!send {}');
-    assert.deepEqual(replies(), ['[bot] !send는 owner만 사용할 수 있음']);
+    await push('!fmt **a**');
+    assert.deepEqual(calls.map(c => c.cmd), ['reply', 'reply']);
+    assert.deepEqual(replies(), ['[bot] !send는 owner만 사용할 수 있음', '[bot] !fmt는 owner만 사용할 수 있음']);
   }
+});
+
+test('fmt sends type 1 with formatting before the bot suffix', async t => {
+  const { push, calls } = await setup(t, { owners: '11' });
+  await push('!fmt 😀  **가\n나**||다||', { kind: 1 });
+  await push('!fmt 안녕~');
+  assert.deepEqual(calls, [
+    { cmd: 'send_raw', args: { chat_id: '7', type: 1, msg: '😀  가\n나다 [bot]',
+      extra: { richText: { bold: [[4, 3]] }, spoilers: [{ loc: 7, len: 1 }] } } },
+    { cmd: 'send_raw', args: { chat_id: '7', type: 1, msg: '안녕~ [bot]' } },
+  ]);
+});
+
+test('fmt gives usage for empty or blank text and reports a failed send once', async t => {
+  const { push, calls, replies, client } = await setup(t, { owners: '11' });
+  await push('!fmt');
+  await push('!fmt ** \n **');
+  client.fail = 'send_raw';
+  client.code = 'timeout';
+  client.detail = 'no response';
+  await push('!fmt **가**');
+  assert.deepEqual(calls.map(c => c.cmd), ['reply', 'reply', 'send_raw', 'reply']);
+  assert.deepEqual(replies(), ['[bot] 사용법: !fmt <text>', '[bot] 사용법: !fmt <text>',
+    '[bot] 전송 실패: timeout no response']);
 });
 
 test('send checks JSON shape and forwards the owner’s stringified extra to the same chat', async t => {
@@ -148,8 +177,31 @@ test('send checks JSON shape and forwards the owner’s stringified extra to the
     await push('!send ' + text);
   }
   assert.deepEqual(calls.map(c => c.cmd), Array(4).fill('reply'));
-  await push('!send ' + JSON.stringify({ type: 71, extra: '{"x":1}', chat_id: 9 }));
+  await push('!send ' + JSON.stringify({ type: 71, extra: '{"x":1}' }));
   assert.deepEqual(calls.slice(4), [{ cmd: 'send_raw', args: { chat_id: '7', type: 71, extra: { x: 1 } } }]);
+});
+
+test('fmt explains a local rate limit without retrying', async t => {
+  const { client, push, replies, calls } = await setup(t, { owners: '11' });
+  client.fail = 'send_raw';
+  client.code = 'rate_limited';
+  await push('!fmt a');
+  assert.deepEqual(calls.map(c => c.cmd), ['send_raw', 'reply']);
+  assert.match(replies()[0], /전송하지 않음/);
+});
+
+test('send explains flattened attachments and masked values instead of sending them', async t => {
+  const { push, calls, replies } = await setup(t, { owners: '11' });
+  await push('!send {"type":1,"msg":"x","mentions":[],"chat_id":9}');
+  await push('!send {"type":12,"path":"1.webp","type":"image/webp"}');
+  await push('!send {"type":1,"msg":"@a","extra":{"mentions":[{"at":[1],"len":1,"user_id":"<id>"}]}}');
+  await push('!send {"type":2,"extra":{"url":"https://a.test/<id>/b","k":"<len 9>"}}');
+  assert.deepEqual(calls.map(c => c.cmd), Array(4).fill('reply'));
+  assert.match(replies()[0], /^\[bot\] mentions, chat_id: .*"extra"/);
+  assert.match(replies()[1], /^\[bot\] path: .*"extra"/);
+  for (const text of replies().slice(2)) assert.match(text, /실제 값/);
+  await push('!send {"type":1,"msg":"<id>"}');
+  assert.equal(calls.at(-1).cmd, 'send_raw');
 });
 
 test('send lets the daemon reject signatures and limits other failure replies to 200 scalars', async t => {
