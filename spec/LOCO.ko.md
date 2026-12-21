@@ -237,6 +237,22 @@
 
 [추정] 발신 번호 규칙은 10.5절에 정리했다. ACTION은 입력 중 표시다(§24.1). 읽음 통지가 발신에 필요한지는 미확인이다. WRITE 응답이 없으면 전달 여부가 불확실하다.
 
+#### 10.2.1 텍스트 서식과 전체보기
+
+[관찰] 2026-12-22 본인 계정 간에 공식 모바일 앱에서 보낸 텍스트를 자체 클라이언트의 로컬 `inspect`로 확인했다. type 1 WRITE의 `extra`(첨부 JSON)에 서식 범위가 들어간다.
+
+- [관찰] `richText` 객체의 선택 키 `bold`(굵게), `italic`(기울임), `strike`(취소선)는 각각 `[start, length]` 쌍의 배열이다. 네 글자에 굵게와 취소선을 겹친 표본은 `{"bold":[[0,4]],"strike":[[0,4]]}`, 네 글자를 기울인 표본은 `{"italic":[[0,4]]}`였다.
+- [관찰] `spoilers`는 시작 위치 `loc`와 길이 `len`을 담은 객체의 배열이다. “스포일러 스포”에서 마지막 “스포”를 가리면 `[{"len":2,"loc":5}]`였다.
+- [관찰] 세 글자 전체에 세 서식과 스포일러를 함께 적용한 `extra`는 `{"richText":{"bold":[[0,3]],"italic":[[0,3]],"strike":[[0,3]]},"spoilers":[{"len":3,"loc":0}]}`였다.
+
+[관찰] 자체 클라이언트에서 `msg`에 “ab굵게cd”, `extra`에 `{"richText":{"bold":[[2,4]]}}`를 넣어 type 1 WRITE를 보냈다. 서식에 별도 서명을 붙이지 않아도 서버가 수락했고, 공식 모바일 앱은 “굵게cd” 네 글자를 굵게 표시했다. 시작 위치는 0부터 세며 두 번째 값은 길이다. 이 한 건으로 서버의 다른 검증 여부는 알 수 없다.
+
+[추정] 시험한 문자는 모두 기본 다국어 평면(BMP)에 있어 시작 위치와 길이를 UTF-16 코드 단위로 세는지 유니코드 스칼라 값으로 세는지 구분할 수 없다. [17절](#17-수신-첨부와-선물-카드)의 `emojis.total_len`처럼 UTF-16 단위일 가능성이 높다.
+
+[관찰] “제목…”과 ‘전체보기’ 버튼이 보인 메시지는 `extra`가 `{}`인 일반 텍스트(type 1)였다. 본문에는 “제목” 뒤에 U+034F(COMBINING GRAPHEME JOINER)가 약 500개 이어지고 그 뒤에 접힌 내용이 있었다. 약 508자 분량의 이 본문은 별도 첨부나 업로드 없이 클라이언트가 접어 표시했다.
+
+[미확인] 수천 자 이상의 본문을 장문 첨부로 따로 업로드하는지는 시험하지 않았다.
+
 ### 10.3 수신과 서버 푸시
 
 [관찰] 서버에서 DECUNREAD → SYNCACTION → MSG 순서로 들어온 뒤 클라이언트가 NOTIREAD(17)를 보냈다. DECUNREAD의 `watermark`는 앞서 보낸 메시지의 `logId`와 같았다. 마지막 NOTIREAD의 `watermark`는 방금 받은 MSG의 `logId`와 같았다.
@@ -510,12 +526,12 @@
 
 ## 17. 수신 첨부와 선물 카드
 
-[관찰] 아래 표는 `chatLog.attachment` JSON과 로그 유형 기준이다. 근거는 `loco/vectors/` 아래 파일과 주석 키 또는 15.1절의 스키마 조사다.
+[관찰] 아래 표는 `chatLog.attachment` JSON과 로그 유형 기준이다. 근거는 `loco/vectors/` 아래 파일과 주석 키, 10.2.1절의 로컬 `inspect` 결과와 15.1절의 스키마 조사다.
 
 | 유형 | 수신 내용 | 근거 |
 |---|---|---|
 | 1 링크·미니 | 링크는 `urls[]`만 있고 미리보기는 없다. `emojis.total_len`은 본문의 UTF-16 길이, `total_item`은 출현 횟수다. `items[]`의 `id`별로 자리표시자 길이 `len`과 1부터 세는 출현 순번 배열 `at`가 있다. | `winqt_types_received.json` notes.link, notes.mini_emoticon |
-| 1 텍스트 | 본문 내 이모티콘 위치를 담은 `emojis{items[]{id,at[],len},total_item,total_len}`과 불리언 `richList`가 있을 수 있다. | 15.1절 스키마 조사 |
+| 1 텍스트 | 본문 내 이모티콘 위치를 담은 `emojis{items[]{id,at[],len},total_item,total_len}`과 불리언 `richList`가 있을 수 있다. 서식은 `richText`, 가릴 범위는 `spoilers`에 담는다. | 15.1절 스키마 조사, [10.2.1절](#1021-텍스트-서식과-전체보기) |
 | 1·2 공유 | 최상위 `f=true`로 표시한다. 사진(2)은 `k, url, thumbnailUrl, expire, rsc, hfac, rt`를 담는다. | `winqt_forward.json` notes.forward, notes.forward_photo |
 | 3 동영상 | 일반본 `tk,url,s,w,h,d,cs`와 고화질본 `tkh,urlh,sh,wh,hh,dh,csh`가 함께 왔다. 길이는 초 단위다. | `winqt_types_received.json` notes.video |
 | 5 음성 | `k`는 m4a, `d`는 밀리초(표본 1536), `s`는 바이트다. 수신 직후 GETTRAILER를 보냈다. | `winqt_types_received.json` notes.audio |
@@ -590,6 +606,8 @@
 [관찰] 환영 MSG는 `referer=5`, 첨부 최상위 `"bot":"cb"`, 카드 유형 71과 `P.SID=chatbot`으로 왔다(`winqt_bot.json` notes.bot_message).
 
 [추정] 방별로 최신 리비전의 봇 목록을 일반 멤버와 분리해 저장한다. 공식 앱은 추가 시 MEMBER를 두 번 보냈다. 구현은 추가 FEED에서 한 번만 `{chatId,memberIds:[봇 ID(i32)]}`를 조회한다(`winqt_bot.json` notes.bot_add, 요청 120·121).
+
+[관찰] 자체 봇의 `!send`는 봇 표식을 항상 `msg` 끝에 붙인다. 앞에 붙이면 `extra`의 서식과 스포일러의 시작 위치가 어긋난다(10.2.1절).
 
 ## 23. 투표 카드와 공지
 
