@@ -177,3 +177,17 @@ test('a command is marked read before the bot acts on it', async t => {
   assert.deepEqual(reads, [{ chat_id: 7, log_id: 8 }]);
   assert.deepEqual(writes.map(w => w.cmd), ['reply']);
 });
+
+test('raw preserves command spacing and shares the reply limits', async t => {
+  const { bot, push, writes, logs } = await setup(t, { maxRepliesPerMinute: 2 });
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  bot.command('raw', ctx => ctx.sendRaw({ type: 1, msg: ctx.rest }));
+  bot.command('hi', ctx => ctx.reply('hi'));
+  await push(message('!raw  a  b\n c'), message('!raw x'), message('!hi', 9));
+  now += 2000;
+  await push(message('!raw y'));
+  assert.deepEqual(writes.map(w => w.cmd), ['send_raw', 'reply']);
+  assert.deepEqual(writes[0].args, { chat_id: 7, type: 1, msg: '[bot] a  b\n c' });
+  assert.deepEqual(logs, ['dropped raw in 7 (cooldown)', 'dropped raw in 7 (minute limit)']);
+});

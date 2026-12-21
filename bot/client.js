@@ -10,6 +10,7 @@ export { DaemonError };
 /** @typedef {number | string} Integer */
 /** @typedef {{chat_id: Integer, log_id: Integer}} Target */
 /** @typedef {Target & {msg_id: Integer, send_at: Integer, prev_id: Integer}} WriteResult */
+/** @typedef {{type: number, msg?: string, extra?: Record<string, unknown>}} RawMessage */
 /** @typedef {{event: 'state', user_id: Integer, state: 'connecting'|'online'|'disconnected'|'backoff'|'stopped',
  * delay_ms?: number, reason?: string, code?: string, status?: number|null}} State */
 /** @typedef {{chat_id: Integer, type: string|null, name: string|null, unread: boolean,
@@ -182,6 +183,13 @@ export class DaemonClient extends EventEmitter {
   inspect(chatId, logId) { return this.request('inspect', { chat_id: chatId, log_id: logId }); }
   /** @param {Id} chatId @param {string} text @returns {Promise<WriteResult>} */
   send(chatId, text) { return this.request('send', { chat_id: chatId, text }); }
+  /** @param {Id} chatId @param {RawMessage} spec @returns {Promise<WriteResult>} */
+  sendRaw(chatId, { type, msg, extra }) {
+    const args = { chat_id: chatId, type };
+    if (msg !== undefined) args.msg = msg;
+    if (extra !== undefined) args.extra = extra;
+    return this.request('send_raw', args);
+  }
   /** @param {Id} chatId @param {Id} logId @param {string} text @returns {Promise<WriteResult>} */
   reply(chatId, logId, text) { return this.request('reply', { chat_id: chatId, log_id: logId, text }); }
   /** @param {Id} chatId @param {Id} logId @param {string} item @returns {Promise<Target>} */

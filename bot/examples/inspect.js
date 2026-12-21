@@ -6,8 +6,13 @@ import { maskAttachment } from '../mask.js';
 import { idString } from '../protocol.js';
 
 const marker = '[bot] ';
-const usage = '원본 메시지에 답장으로 !json 또는 !copy를 보내세요. (!help)';
+const usage = '원본 메시지에 답장으로 !json 또는 !copy를 보내세요. !send <json>은 owner 전용입니다. (!help)';
 const suffix = ' …(잘림)';
+
+const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v) && !JSON.isRawJSON?.(v);
+// Preserve large numeric mention IDs on runtimes with lossless JSON support.
+const parse = text => JSON.parse(text, (_, v, ctx) =>
+  JSON.rawJSON && ctx?.source && Number.isInteger(v) && !Number.isSafeInteger(v) ? JSON.rawJSON(ctx.source) : v);
 
 function jsonReply({ kind, type_name, attachment, message }) {
   const masked = kind === 1 && attachment == null
@@ -48,9 +53,32 @@ export function inspectBot(chats, options = {}) {
   if (!allowChats?.every(id => /^\d+$/.test(id))) {
     throw new Error('KAKAOLAB_BOT_CHATS must list comma-separated chat IDs');
   }
-  const { client = new DaemonClient(), cooldownMs = 2000 } = options;
+  const { client = new DaemonClient(), cooldownMs = 2000, owners = process.env.KAKAOLAB_BOT_OWNERS,
+    log = console.warn } = options;
+  const ownerIds = new Set(owners?.trim() ? owners.split(',').map(id => idString(id.trim())) : []);
   const bot = new Bot({ ...options, client, cooldownMs, allowChats, prefix: '!', marker });
+  if (!ownerIds.size) log('KAKAOLAB_BOT_OWNERS is not configured, !send disabled');
   bot.command('help', ctx => ctx.reply(usage));
+  bot.command('send', async ctx => {
+    if (!ownerIds.has(ctx.authorId)) return ctx.reply('!send는 owner만 사용할 수 있음');
+    let spec;
+    try {
+      spec = parse(ctx.rest);
+      if (!isObject(spec)) return ctx.reply('JSON 객체를 입력하세요');
+      if (!Number.isInteger(spec.type) || spec.type <= 0) return ctx.reply('type은 양의 정수여야 함');
+      if (typeof spec.extra === 'string') spec.extra = parse(spec.extra);
+      if ('extra' in spec && !isObject(spec.extra)) return ctx.reply('extra는 JSON 객체여야 함');
+    } catch { return ctx.reply('올바른 JSON을 입력하세요'); }
+    try {
+      return await ctx.sendRaw(spec);
+    } catch ({ code, message }) {
+      if (cooldownMs) await wait(cooldownMs, undefined, { ref: false });
+      if (code === 'raw_rejected' && message?.includes('signature field')) {
+        return ctx.reply('서명 필드(A/K/ka)가 있는 메시지는 보내지 않음');
+      }
+      return ctx.reply(Array.from(`전송 실패: ${code} ${message}`).slice(0, 200).join(''));
+    }
+  });
 
   async function handle(ctx, copy) {
     const log = ctx.event.chat_log;

@@ -16,6 +16,7 @@ pub enum Command {
     History { chat_id: i64, limit: Option<usize> },
     Inspect { chat_id: i64, log_id: i64 },
     Send { chat_id: i64, text: String },
+    SendRaw { chat_id: i64, #[serde(rename = "type")] kind: i32, msg: Option<String>, extra: Option<Value> },
     Reply { chat_id: i64, log_id: i64, text: String },
     Edit { chat_id: i64, log_id: i64, text: String },
     Delete { chat_id: i64, log_id: i64 },
@@ -49,7 +50,13 @@ pub fn parse(line: &[u8]) -> std::result::Result<(u64, Command), Value> {
         return Err(failure(Some(id), "not_supported", "media upload is disabled"));
     }
     let invalid = || failure(Some(id), "bad_request", "unknown command or invalid arguments");
+    let raw = object.get("cmd").and_then(Value::as_str) == Some("send_raw");
     let args = object.entry("args").or_insert_with(|| json!({})).as_object().ok_or_else(invalid)?;
+    // Option fields would otherwise treat an explicit null as an omitted field.
+    if raw && args.get("msg").is_some_and(Value::is_null) { return Err(invalid()); }
+    if raw && args.get("extra").is_some_and(Value::is_null) {
+        return Err(failure(Some(id), "raw_rejected", "extra must be an object"));
+    }
     for (key, value) in args {
         if (key.ends_with("_id") && !value.as_i64().is_some_and(|n| n > 0))
             || (key == "limit" && !matches!(value.as_u64(), Some(1..=100))) {
@@ -148,6 +155,9 @@ impl Command {
                 return Ok(Value::Array(rows));
             }
             Send { chat_id, text } => session.send_text(chat_id, &text)?,
+            SendRaw { chat_id, kind, msg, extra } => {
+                session.send_raw(chat_id, kind, msg.as_deref().unwrap_or_default(), extra.as_ref())?
+            }
             Reply { chat_id, log_id, text } => {
                 let source = session.reply_source(chat_id, log_id).cloned()
                     .ok_or(Error::MissingLog { chat: chat_id, log: log_id })?;
@@ -194,6 +204,15 @@ impl Command {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn raw_write_arguments_and_budget() {
+        let raw = |args| parse(json!({"id":3,"cmd":"send_raw","args":args}).to_string().as_bytes());
+        let (_, cmd) = raw(json!({"chat_id":7,"type":71,"extra":{"P":{}}})).unwrap();
+        assert!(cmd.writes());
+        assert_eq!(raw(json!({"chat_id":7,"type":1,"msg":false})).unwrap_err()["error"]["code"], "bad_request");
+        assert_eq!(raw(json!({"chat_id":7,"type":1,"extra":null})).unwrap_err()["error"]["code"], "raw_rejected");
+    }
+
     #[test]
     fn inspect_parses_all_json_shapes_and_names_deleted_kinds() {
         use loco::bson::{Document, Value as Bson};

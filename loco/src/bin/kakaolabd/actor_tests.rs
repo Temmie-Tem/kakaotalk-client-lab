@@ -33,6 +33,13 @@ impl Scenario for Fake {
         peer.flush().unwrap();
         exchange(&mut peer, 3, "CHATONROOM", winqt::chatonroom(7, 0));
         exchange(&mut peer, 4, "NOTIREAD", winqt::notiread(7, 40));
+        // Rejected input for room 8 consumes no packets before the valid WRITE to room 9.
+        exchange(&mut peer, 5, "CHATONROOM", winqt::chatonroom(9, 0));
+        exchange(&mut peer, 6, "NOTIREAD", winqt::notiread(9, 0));
+        exchange(&mut peer, 7, "ACTION", winqt::action(9, 1));
+        assert_eq!(request(&mut peer, 8, "WRITE"), winqt::write_raw(9, 1, "", r#"{"x":1}"#.into(), 41));
+        let rejection = status(-203).push("errMsg", Value::String("test reason".into()));
+        peer.write_all(&frame(8, "WRITE", rejection)).unwrap();
         self.wait.lock().unwrap().recv_timeout(common::TIMEOUT).unwrap();
         peer.write_all(&frame(101, "KICKOUT", status(0))).unwrap();
         peer.flush().unwrap();
@@ -40,14 +47,16 @@ impl Scenario for Fake {
 
     fn check<S: TimedStream>(self, session: &mut Session<S>, _: Document) {
         let (tx, jobs) = mpsc::sync_channel(8);
-        let (reply, responses) = mpsc::sync_channel(6);
+        let (reply, responses) = mpsc::sync_channel(8);
         let commands = [
             Command::MarkRead { chat_id: 7, log_id: 40 },
             Command::History { chat_id: 7, limit: Some(1) },
             Command::Chats {},
-            Command::Send { chat_id: 7, text: "over cap".into() },
+            Command::SendRaw { chat_id: 8, kind: 71, msg: None, extra: Some(json!({"P":{"A":{}}})) },
             Command::Inspect { chat_id: 7, log_id: 42 },
             Command::Inspect { chat_id: 8, log_id: 42 },
+            Command::SendRaw { chat_id: 9, kind: 1, msg: None, extra: Some(json!({"x":1})) },
+            Command::Send { chat_id: 7, text: "over cap".into() },
         ];
         let count = commands.len();
         for (id, command) in commands.into_iter().enumerate() {
@@ -63,7 +72,7 @@ impl Scenario for Fake {
         });
         let mut saved = SyncState::default();
         let hub = Hub::new(json!({"state":"online"}));
-        let result = serve_session(session, jobs, &hub, &mut Rate::new(1), |state| {
+        let result = serve_session(session, jobs, &hub, &mut Rate::new(3), |state| {
             saved = state.clone();
             Ok(())
         });
@@ -75,7 +84,11 @@ impl Scenario for Fake {
         assert_eq!(rows[2]["result"][0]["name"], "test");
         assert_eq!(rows[2]["result"][0]["type"], "Direct");
         assert_eq!(rows[2]["result"][0]["unread"], true);
-        assert_eq!(rows[3]["error"]["code"], "rate_limited");
+        assert_eq!(rows[3]["error"]["code"], "raw_rejected");
+        assert_eq!(rows[6]["error"]["code"], "status");
+        let reason = rows[6]["error"]["message"].as_str().unwrap();
+        assert!(reason.contains("-203") && reason.contains("test reason"));
+        assert_eq!(rows[7]["error"]["code"], "rate_limited");
         assert!(rows[1]["result"][0].get("attachment").is_none());
         let mut expected = rows[1]["result"][0].clone();
         expected["type_name"] = json!("text");
@@ -92,6 +105,8 @@ fn one_session_serves_cache_and_explicit_read_then_observes_kickout() {
     let (done, wait) = mpsc::sync_channel(1);
     let mut cfg = SessionConfig::new(WIN_QT, 12, "test-device".into(), "test-token".into());
     cfg.post_login = false;
+    cfg.delays = loco::session::Delays::ZERO;
+    cfg.sync_state.msg_id_counter = Some(loco::session::MsgIdCounter::new(41).unwrap());
     run_session(cfg, Fake { done, wait: Arc::new(Mutex::new(wait)) });
 }
 

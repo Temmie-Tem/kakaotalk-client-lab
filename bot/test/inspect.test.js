@@ -15,7 +15,7 @@ async function setup(t, options = {}) {
     if (cmd === 'status') return { user_id: 123 };
     if (cmd === 'mark_read') { client.reads = (client.reads ?? 0) + 1; return {}; }
     calls.push({ cmd, args });
-    if (cmd === client.fail) throw new DaemonError(client.code, 'private daemon detail');
+    if (cmd === client.fail) throw new DaemonError(client.code, client.detail ?? 'private daemon detail');
     return cmd === 'inspect' ? client.source : {};
   };
   const bot = inspectBot('7, 9', { cooldownMs: 0, log() {}, ...options, client });
@@ -132,4 +132,36 @@ test('forwards and replies consume the same cooldown and minute budget', async t
   now += 2000;
   await push('!copy');
   assert.deepEqual(calls.filter(c => c.cmd !== 'inspect').map(c => c.cmd), ['forward', 'reply']);
+});
+
+test('send requires a configured owner', async t => {
+  for (const owners of ['', '111']) {
+    const { push, replies } = await setup(t, { owners });
+    await push('!send {}');
+    assert.deepEqual(replies(), ['[bot] !send는 owner만 사용할 수 있음']);
+  }
+});
+
+test('send checks JSON shape and forwards the owner’s stringified extra to the same chat', async t => {
+  const { push, calls } = await setup(t, { owners: '12, 011' });
+  for (const text of ['{', '[]', '{"type":0}', '{"type":1,"extra":"[]"}']) {
+    await push('!send ' + text);
+  }
+  assert.deepEqual(calls.map(c => c.cmd), Array(4).fill('reply'));
+  await push('!send ' + JSON.stringify({ type: 71, extra: '{"x":1}', chat_id: 9 }));
+  assert.deepEqual(calls.slice(4), [{ cmd: 'send_raw', args: { chat_id: '7', type: 71, extra: { x: 1 } } }]);
+});
+
+test('send lets the daemon reject signatures and limits other failure replies to 200 scalars', async t => {
+  const { client, push, replies, calls } = await setup(t, { owners: '11' });
+  client.fail = 'send_raw';
+  client.code = 'raw_rejected';
+  client.detail = 'loco: raw WRITE rejected (signature field in extra)';
+  await push('!send {"type":71,"extra":{"P":{"A":{}}}}');
+  client.detail = '😺'.repeat(201);
+  await push('!send {"type":16385,"msg":"x"}');
+  assert.deepEqual(calls.map(c => c.cmd), ['send_raw', 'reply', 'send_raw', 'reply']);
+  const prefix = '전송 실패: raw_rejected ';
+  assert.deepEqual(replies(), ['[bot] 서명 필드(A/K/ka)가 있는 메시지는 보내지 않음',
+    '[bot] ' + prefix + '😺'.repeat(200 - prefix.length)]);
 });

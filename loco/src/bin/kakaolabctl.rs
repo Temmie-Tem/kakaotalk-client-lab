@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-const USAGE: &str = "usage: kakaolabctl status|chats|watch|history CHAT [1..100]|inspect CHAT LOG|send CHAT TEXT|reply CHAT LOG TEXT|react CHAT LOG ITEM|unreact CHAT LOG ITEM";
+const USAGE: &str = "usage: kakaolabctl status|chats|watch|history CHAT [1..100]|inspect CHAT LOG|send CHAT TEXT|send-raw CHAT JSON|reply CHAT LOG TEXT|react CHAT LOG ITEM|unreact CHAT LOG ITEM";
 
 fn socket() -> Result<PathBuf> {
     let dir = runtime_dir()?;
@@ -44,6 +44,14 @@ fn request(args: &[String]) -> Result<Value> {
         }
         ("inspect", [chat, log]) => ("inspect", json!({ "chat_id": positive(chat)?, "log_id": positive(log)? })),
         ("send", [chat, text]) => ("send", json!({ "chat_id": positive(chat)?, "text": text })),
+        ("send-raw", [chat, spec]) => {
+            let mut args: Value = serde_json::from_str(spec)?;
+            let fields = args.as_object_mut().ok_or(USAGE)?;
+            if fields.insert("chat_id".into(), positive(chat)?.into()).is_some() {
+                return Err(USAGE.into());
+            }
+            ("send_raw", args)
+        }
         ("reply", [chat, log, text]) => ("reply", json!({ "chat_id": positive(chat)?, "log_id": positive(log)?, "text": text })),
         (name @ ("react" | "unreact"), [chat, log, item]) => (name, json!({ "chat_id": positive(chat)?, "log_id": positive(log)?, "item": item })),
         _ => return Err(USAGE.into()),
@@ -106,6 +114,11 @@ mod tests {
         assert_eq!(parse(&["reply", "7", "8", "a\nb"]).unwrap()["args"], json!({ "chat_id": 7, "log_id": 8, "text": "a\nb" }));
         assert!(parse(&["history", "7", "101"]).is_err());
         assert!(parse(&["send", "-1", "oops"]).is_err());
+        assert_eq!(parse(&["send-raw", "7", r#"{"type":1,"msg":"a  b","extra":{"x":1}}"#]).unwrap(),
+            json!({"id":1,"cmd":"send_raw","args":{"chat_id":7,"type":1,"msg":"a  b","extra":{"x":1}}}));
+        for spec in ["[", "[]", r#"{"chat_id":9,"type":1}"#] {
+            assert!(parse(&["send-raw", "7", spec]).is_err());
+        }
         assert_eq!(parse(&["unreact", "7", "8", "1_2"]).unwrap()["args"]["item"], "1_2");
     }
 

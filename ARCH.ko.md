@@ -53,6 +53,7 @@ kakaolabd  연결별 IPC 스레드 ↔ 명령 큐와 이벤트 구독
 | `history` | `{chat_id, limit?:1..100}` | `[Log]` |
 | `inspect` | `{chat_id, log_id}` | `Log`에 `type_name:str`, `attachment` 추가 |
 | `send` | `{chat_id, text:str}` | `Write` |
+| `send_raw` | `{chat_id, type:i32, msg?:str, extra?:object}` | `Write` |
 | `reply` | `{chat_id, log_id, text:str}` | `Write` |
 | `edit` | `{chat_id, log_id, text:str}` | `{chat_id, log_id, revision:i32}` |
 | `delete` | `{chat_id, log_id}` | `{chat_id, log_id}` |
@@ -64,6 +65,8 @@ kakaolabd  연결별 IPC 스레드 ↔ 명령 큐와 이벤트 구독
 | `open` | `{chat_id}` | `{chat_id}` |
 
 - `Write`는 `{chat_id, log_id, msg_id, send_at, prev_id}`다. 요청의 `id`와 메시지의 `msg_id`, 로그의 `log_id`를 구분한다.
+- `send_raw`(CLI `send-raw <chat_id> '<json>'`)는 `send`와 같은 쓰기 한도를 쓴다. `type`은 삭제 비트(`0x4000`)가 없는 양의 정수, `msg`는 유니코드 스칼라 4,000개 이하, `extra`는 공백 없이 직렬화해 8,192바이트 이하인 JSON 객체다. 본문이 없거나 공백뿐이면 비어 있지 않은 첨부가 필요하다.
+- 데몬은 서명된 카드의 재전송을 막기 위해 `extra`의 객체와 배열에서 키가 정확히 `A`, `K`, `ka`인 경우 거부한다. 검증 실패는 `raw_rejected`, 서버 거부는 상태 번호와 응답에 있는 `errMsg`를 전달한다.
 - `chats`는 알려진 방을 ID 오름차순으로 반환한다. 모르는 `last_log_id`와 `watermark`는 0이고 `unread`는 `last_log_id > watermark`다. `history`는 방별 최근 200건 캐시에서 최신 `limit`건(기본 20)을 로그 ID 오름차순으로 반환한다.
 - `inspect`는 방과 로그 ID가 모두 일치하는 캐시 한 건만 조회한다. 데몬이 실행 중이면 오프라인에서도 시작 시 불러온 캐시 또는 연결이 끊길 때의 캐시를 사용한다. 서버 조회나 읽음 처리는 하지 않는다. 캐시에 없으면 `not_found`다. 통화 신호(51, 52)는 캐시에 저장하지 않는다.
 - `inspect`의 `attachment`는 첨부 문자열을 파싱한 JSON 값이다. 객체, 배열, 문자열, 숫자, 불리언, null을 그대로 반환한다. 첨부가 없거나 빈 문자열이면 null, 잘못된 JSON이면 `{"_raw_len":n}`으로 UTF-8 바이트 수만 반환한다. `message`가 있는 로그는 공백과 URL을 포함한 본문을 그대로 반환한다. **로컬 전용**이며 첨부에 서명된 URL과 접근 코드가 포함될 수 있다. 이벤트와 `history`는 기존 표시용 `Log`만 제공한다.

@@ -47,6 +47,7 @@ pub enum Error {
         err_url_label: String,
     },
     EmptyText,
+    RawRejected(&'static str),
     DeletedMessage,
     NotOwnMessage,
     UnchangedText,
@@ -56,6 +57,7 @@ pub enum Error {
     UnsupportedForwardType(i32),
     SessionEnded(&'static str),
     Status(i32),
+    WriteRejected { status: Box<Error>, err_msg: String },
     HttpStatus(u16),
     InvalidProxy,
     InvalidCa,
@@ -89,6 +91,7 @@ impl Error {
             Error::JoinRateLimited { .. } => "join_rate_limited",
             Error::RateLimited => "rate_limited",
             Error::EmptyText => "empty_text",
+            Error::RawRejected(_) => "raw_rejected",
             Error::DeletedMessage => "deleted_message",
             Error::NotOwnMessage => "not_own_message",
             Error::UnchangedText => "unchanged_text",
@@ -106,6 +109,7 @@ impl Error {
             Error::ProxyStatus(_) => "proxy_status",
             Error::HttpStatus(_) => "http_status",
             Error::Status(_) => "status",
+            Error::WriteRejected { status, .. } => status.code(),
             Error::Io(_) => "io",
             Error::Bson(_) => "bson",
             Error::Malformed(_) => "malformed",
@@ -119,6 +123,11 @@ impl fmt::Display for Error {
         match self {
             Error::SessionEnded(method) => write!(f, "loco: session ended by {method}"),
             Error::EmptyText => write!(f, "loco: text and replies must contain non-whitespace text"),
+            Error::RawRejected(reason) => write!(f, "loco: raw WRITE rejected ({reason})"),
+            Error::WriteRejected { status, err_msg } => match **status {
+                Error::JoinRateLimited { .. } => write!(f, "loco: join rate limited (-336) {err_msg}"),
+                _ => write!(f, "{status}: {err_msg}"),
+            },
             Error::MissingLog { chat, log } => write!(
                 f, "loco: no cached log {log} in chat {chat}, use --listen to sync recent logs first"
             ),

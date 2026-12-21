@@ -82,6 +82,11 @@ fn serve_session<S: TimedStream>(
         match result {
             Err(error) => {
                 let _ = reply.try_send(failure(Some(id), error.code(), &events::reason(&error)));
+                // Keep server WRITE details out of state broadcasts and shutdown logs.
+                let error = match error {
+                    Error::WriteRejected { status, .. } => *status,
+                    other => other,
+                };
                 if supervisor::ends_session(&error) { return Err(error); }
             }
             Ok(value) => {

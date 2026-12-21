@@ -1,10 +1,9 @@
 rustc 1.100.1 (20ddd0171 2026-11-25)
 Native tests
-   Compiling loco v0.1.0 (~/dev/kakaotalk-client-lab/loco)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.17s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
      Running unittests src/lib.rs (target/debug/build/loco/a9d7bc044a836f7a/out/loco-a9d7bc044a836f7a)
 
-running 49 tests
+running 51 tests
 test booking::tests::invalid_bodies_use_booking_errors_and_timer_defaults ... ok
 test booking::tests::overflowing_cache_duration_cannot_extend_reuse ... ok
 test booking::tests::raw_lookup_stops_after_the_first_match ... ok
@@ -48,6 +47,8 @@ test transport::only_kage_allows_tls12 ... ok
 test winqt::pilsner::tests::hello_one_byte_at_a_time ... ok
 test winqt::pilsner::tests::reject_overflow_truncation_and_oversized_prefix ... ok
 test winqt::pilsner::tests::skip_unknown_fields_and_preserve_binary ... ok
+test winqt::raw_signature_keys_are_exact ... ok
+test winqt::raw_write_limits ... ok
 test winqt::upload::image::tests::dimensions_and_truncation ... ok
 test winqt::upload::tests::all_header_lists_and_prepare_pairs ... ok
 test winqt::upload::tests::exact_offset_zero_multipart ... ok
@@ -55,7 +56,7 @@ test winqt::upload::tests::full_sized_single_part_and_mime_types ... ok
 test winqt::upload::tests::single_photo_from_notes_only_no_full_frame ... ok
 test winqt::upload::tests::unobserved_or_invalid_upload_stops ... ok
 
-test result: ok. 49 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
 
      Running unittests src/bin/kakaolabctl.rs (target/debug/build/loco/e8e7b1bdbd7a56e9/out/kakaolabctl-e8e7b1bdbd7a56e9)
 
@@ -67,13 +68,14 @@ test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
      Running unittests src/bin/kakaolabd.rs (target/debug/build/loco/1bf29aaa5668d8b9/out/kakaolabd-1bf29aaa5668d8b9)
 
-running 13 tests
+running 14 tests
 test actor_tests::one_session_serves_cache_and_explicit_read_then_observes_kickout ... ok
 test actor_tests::reconnect_loads_saved_cursor_and_requires_explicit_renewal_opt_in ... ok
 test actor_tests::stop_state_never_includes_server_help_text_or_urls ... ok
 test commands::tests::bounded_history_ids_and_arguments ... ok
 test commands::tests::cap_is_rolling_and_survives_relogin ... ok
 test commands::tests::inspect_parses_all_json_shapes_and_names_deleted_kinds ... ok
+test commands::tests::raw_write_arguments_and_budget ... ok
 test ipc::tests::busy_queue_fails_fast_and_old_jobs_never_replay ... ok
 test ipc::tests::fanout_drops_only_slow_watcher_and_sends_final_error ... ok
 test ipc::tests::inspect_offline_uses_only_this_chat_and_preserves_reply_source_in_events ... ok
@@ -82,7 +84,7 @@ test ipc::tests::oversized_line_closes_without_dispatch ... ok
 test ipc::tests::socket_path_checks_and_stale_restart ... ok
 test ipc::tests::subscription_over_pipes_gets_ack_state_and_push ... ok
 
-test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.58s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.78s
 
      Running tests/session.rs (target/debug/build/loco/515fc4dfdb6f7d1b/out/session-515fc4dfdb6f7d1b)
 
@@ -102,7 +104,7 @@ test startup_paired_requests_sync_mixed_writes_and_open_room_reads ... ok
 test startup_push_is_quotable_and_rejected_write_consumes_its_id ... ok
 test two_tls_connections_interleaved_pushes_and_idle_ping ... ok
 
-test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.41s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.46s
 
      Running tests/sync_state.rs (target/debug/build/loco/dc7ca6dc7c39cae8/out/sync_state-dc7ca6dc7c39cae8)
 
@@ -131,15 +133,15 @@ test http::reset_goaway_and_invalid_frames_stop_without_retry ... ok
 test http::reset_preserves_connection_and_idle_settings_resize_encoder ... ok
 test https_one_exchange_with_host_sni ... ok
 test pilsner::default_login_does_not_call_http ... ok
-test pilsner::listen_only_idle_events_and_end_in_split_trailers ... [1797805256.686] PILSNER /listen ended (END_STREAM)
+test pilsner::listen_only_idle_events_and_end_in_split_trailers ... [1797863394.950] PILSNER /listen ended (END_STREAM)
 ok
 test pilsner::reaction_guards_and_response_errors_do_not_retry_or_require_a_push ... ok
-test pilsner::reaction_posts_reuse_zert_connection_and_take_only_matching_snapshots ... [1797805259.731] PILSNER zert status=0
+test pilsner::reaction_posts_reuse_zert_connection_and_take_only_matching_snapshots ... [1797863398.036] PILSNER zert status=0
 ok
-test pilsner::same_connection_interleaves_prepare_and_listen_then_resets_only_listen ... [1797805259.791] PILSNER zert status=0
-[1797805259.813] PILSNER /listen ended (loco: HTTP/2 RST_STREAM 8)
+test pilsner::same_connection_interleaves_prepare_and_listen_then_resets_only_listen ... [1797863398.098] PILSNER zert status=0
+[1797863398.124] PILSNER /listen ended (loco: HTTP/2 RST_STREAM 8)
 ok
-test pilsner::zert_only_once_without_listen ... [1797805259.833] PILSNER zert status=0
+test pilsner::zert_only_once_without_listen ... [1797863398.149] PILSNER zert status=0
 ok
 test proxy::both_loco_legs_and_persistent_h2_have_independent_tunnel_traces ... ok
 test proxy::connect_status_and_headers_fail_before_tls ... ok
@@ -155,7 +157,7 @@ test upload::serial_session_keeps_pilsner_open_through_kage_and_reuses_it_for_re
 test upload::trace_retains_kage_404_before_media_status_check ... ok
 test upload::unobserved_paths_stop_before_upload_or_counter_consumption ... ok
 
-test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.21s
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.31s
 
      Running tests/vectors.rs (target/debug/build/loco/e70ba5320d49cacc/out/vectors-e70ba5320d49cacc)
 
@@ -212,7 +214,7 @@ test poll_card_and_notice ... ok
 test poll_numeric_slots_empty_values_and_fallbacks ... ok
 test unrelated_meta_is_preserved_and_malformed_bots_fail ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
 
      Running tests/winqt_call.rs (target/debug/build/loco/64e9032ce5f4e64c/out/winqt_call-64e9032ce5f4e64c)
 
@@ -233,7 +235,7 @@ test only_open_rooms_fetch_uncached_edits_and_late_get_cannot_undo_delete ... ok
 test parallel_int64_arrays_document_rows_and_lenient_feeds ... ok
 test replay_every_packet_including_coalesced_notiread_syncmsg ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
 
      Running tests/winqt_emoticon.rs (target/debug/build/loco/873e37d37e596f8c/out/winqt_emoticon-873e37d37e596f8c)
 
@@ -273,7 +275,7 @@ test reaction_queries_match_http_notes ... ok
 test replay_all_frames_and_rebuild_every_client_request ... ok
 test session_dispatch_counter_and_revision_aware_cache ... ok
 
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
 
      Running tests/winqt_messaging.rs (target/debug/build/loco/ad38002f1c7af5f4/out/winqt_messaging-ad38002f1c7af5f4)
 
@@ -296,7 +298,7 @@ test open_links_and_host_replies ... ok
 test session_looks_up_each_join_once_and_persists_current_identity ... ok
 test stale_lookup_duplicate_and_history_cannot_undo_rejoin ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
 
      Running tests/winqt_openchat2.rs (target/debug/build/loco/ca03450a7638b044/out/winqt_openchat2-ca03450a7638b044)
 
@@ -311,7 +313,7 @@ test open_direct_keeps_profile_link_through_open_sync_and_message ... ok
 test profiles_and_join_metadata_are_link_local ... ok
 test supplement_can_fill_missing_fields_without_overriding_bson ... ok
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
 
      Running tests/winqt_openchat3.rs (target/debug/build/loco/d745fc67f607ae6d/out/winqt_openchat3-d745fc67f607ae6d)
 
@@ -343,7 +345,7 @@ test partial_room_reply_preserves_member_indices_and_integer_widths ... ok
 test replay_all_36_frames_and_rebuild_client_requests ... ok
 test sync_arrays_accept_direct_rows_and_msg_envelopes ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
 
      Running tests/winqt_reply.rs (target/debug/build/loco/23a6e4897caae91c/out/winqt_reply-23a6e4897caae91c)
 
@@ -366,7 +368,7 @@ test text_link_and_one_based_grouped_minis ... ok
 test vcard_and_profile ... ok
 test voice_video_renditions_and_file ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
      Running unittests examples/live.rs (target/debug/build/loco/1c7d562490119a7e/out/live-1c7d562490119a7e)
 
@@ -379,7 +381,7 @@ WriteReply { chat_id: 7, log_id: 81, send_at: 101, msg_id: 42, prev_id: 0 }
 ok
 test tests::wait_requires_bounded_seconds_and_exactly_one_action ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.06s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.07s
 
    Doc-tests loco
 
@@ -388,11 +390,10 @@ running 0 tests
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
 Tests on aarch64-unknown-linux-gnu via QEMU
-   Compiling loco v0.1.0 (~/dev/kakaotalk-client-lab/loco)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.17s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
      Running unittests src/lib.rs (target/aarch64-unknown-linux-gnu/debug/build/loco/083ebc067d340690/out/loco-083ebc067d340690)
 
-running 49 tests
+running 51 tests
 test booking::tests::invalid_bodies_use_booking_errors_and_timer_defaults ... ok
 test booking::tests::overflowing_cache_duration_cannot_extend_reuse ... ok
 test booking::tests::raw_lookup_stops_after_the_first_match ... ok
@@ -436,6 +437,8 @@ test transport::only_kage_allows_tls12 ... ok
 test winqt::pilsner::tests::hello_one_byte_at_a_time ... ok
 test winqt::pilsner::tests::reject_overflow_truncation_and_oversized_prefix ... ok
 test winqt::pilsner::tests::skip_unknown_fields_and_preserve_binary ... ok
+test winqt::raw_signature_keys_are_exact ... ok
+test winqt::raw_write_limits ... ok
 test winqt::upload::image::tests::dimensions_and_truncation ... ok
 test winqt::upload::tests::all_header_lists_and_prepare_pairs ... ok
 test winqt::upload::tests::exact_offset_zero_multipart ... ok
@@ -443,7 +446,7 @@ test winqt::upload::tests::full_sized_single_part_and_mime_types ... ok
 test winqt::upload::tests::single_photo_from_notes_only_no_full_frame ... ok
 test winqt::upload::tests::unobserved_or_invalid_upload_stops ... ok
 
-test result: ok. 49 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
 
      Running unittests src/bin/kakaolabctl.rs (target/aarch64-unknown-linux-gnu/debug/build/loco/e5d4e599d9a48a99/out/kakaolabctl-e5d4e599d9a48a99)
 
@@ -451,17 +454,18 @@ running 2 tests
 test tests::command_lines_and_limits ... ok
 test tests::replies_and_stream_errors ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
 
      Running unittests src/bin/kakaolabd.rs (target/aarch64-unknown-linux-gnu/debug/build/loco/e108087a7650f624/out/kakaolabd-e108087a7650f624)
 
-running 13 tests
+running 14 tests
 test actor_tests::one_session_serves_cache_and_explicit_read_then_observes_kickout ... ok
 test actor_tests::reconnect_loads_saved_cursor_and_requires_explicit_renewal_opt_in ... ok
 test actor_tests::stop_state_never_includes_server_help_text_or_urls ... ok
 test commands::tests::bounded_history_ids_and_arguments ... ok
 test commands::tests::cap_is_rolling_and_survives_relogin ... ok
 test commands::tests::inspect_parses_all_json_shapes_and_names_deleted_kinds ... ok
+test commands::tests::raw_write_arguments_and_budget ... ok
 test ipc::tests::busy_queue_fails_fast_and_old_jobs_never_replay ... ok
 test ipc::tests::fanout_drops_only_slow_watcher_and_sends_final_error ... ok
 test ipc::tests::inspect_offline_uses_only_this_chat_and_preserves_reply_source_in_events ... ok
@@ -470,7 +474,7 @@ test ipc::tests::oversized_line_closes_without_dispatch ... ok
 test ipc::tests::socket_path_checks_and_stale_restart ... ok
 test ipc::tests::subscription_over_pipes_gets_ack_state_and_push ... ok
 
-test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.03s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.26s
 
      Running tests/session.rs (target/aarch64-unknown-linux-gnu/debug/build/loco/480d44a543f37697/out/session-480d44a543f37697)
 
@@ -490,7 +494,7 @@ test startup_paired_requests_sync_mixed_writes_and_open_room_reads ... ok
 test startup_push_is_quotable_and_rejected_write_consumes_its_id ... ok
 test two_tls_connections_interleaved_pushes_and_idle_ping ... ok
 
-test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.93s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.07s
 
      Running tests/sync_state.rs (target/aarch64-unknown-linux-gnu/debug/build/loco/c224720544cf0a7c/out/sync_state-c224720544cf0a7c)
 
@@ -499,7 +503,7 @@ test old_state_seeds_once_and_saved_counter_resumes ... ok
 test private_state_round_trip_and_account_binding ... ok
 test recent_logs_evict_by_id_per_chat_and_exclude_call_signaling ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
 
      Running tests/transport.rs (target/aarch64-unknown-linux-gnu/debug/build/loco/f12c9a1672d3c3cc/out/transport-f12c9a1672d3c3cc)
 
@@ -519,15 +523,15 @@ test http::reset_goaway_and_invalid_frames_stop_without_retry ... ok
 test http::reset_preserves_connection_and_idle_settings_resize_encoder ... ok
 test https_one_exchange_with_host_sni ... ok
 test pilsner::default_login_does_not_call_http ... ok
-test pilsner::listen_only_idle_events_and_end_in_split_trailers ... [1797805275.724] PILSNER /listen ended (END_STREAM)
+test pilsner::listen_only_idle_events_and_end_in_split_trailers ... [1797863409.781] PILSNER /listen ended (END_STREAM)
 ok
 test pilsner::reaction_guards_and_response_errors_do_not_retry_or_require_a_push ... ok
-test pilsner::reaction_posts_reuse_zert_connection_and_take_only_matching_snapshots ... [1797805278.964] PILSNER zert status=0
+test pilsner::reaction_posts_reuse_zert_connection_and_take_only_matching_snapshots ... [1797863413.049] PILSNER zert status=0
 ok
-test pilsner::same_connection_interleaves_prepare_and_listen_then_resets_only_listen ... [1797805279.119] PILSNER zert status=0
-[1797805279.241] PILSNER /listen ended (loco: HTTP/2 RST_STREAM 8)
+test pilsner::same_connection_interleaves_prepare_and_listen_then_resets_only_listen ... [1797863413.229] PILSNER zert status=0
+[1797863413.368] PILSNER /listen ended (loco: HTTP/2 RST_STREAM 8)
 ok
-test pilsner::zert_only_once_without_listen ... [1797805279.363] PILSNER zert status=0
+test pilsner::zert_only_once_without_listen ... [1797863413.508] PILSNER zert status=0
 ok
 test proxy::both_loco_legs_and_persistent_h2_have_independent_tunnel_traces ... ok
 test proxy::connect_status_and_headers_fail_before_tls ... ok
@@ -543,7 +547,7 @@ test upload::serial_session_keeps_pilsner_open_through_kage_and_reuses_it_for_re
 test upload::trace_retains_kage_404_before_media_status_check ... ok
 test upload::unobserved_paths_stop_before_upload_or_counter_consumption ... ok
 
-test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.93s
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.37s
 
      Running tests/vectors.rs (target/aarch64-unknown-linux-gnu/debug/build/loco/b20db3675b733394/out/vectors-b20db3675b733394)
 
@@ -577,7 +581,7 @@ ok
 test status ... status total checked = 8
 ok
 
-test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.94s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.07s
 
      Running tests/winqt.rs (target/aarch64-unknown-linux-gnu/debug/build/loco/76bed015d311dc9d/out/winqt-76bed015d311dc9d)
 
@@ -600,7 +604,7 @@ test poll_card_and_notice ... ok
 test poll_numeric_slots_empty_values_and_fallbacks ... ok
 test unrelated_meta_is_preserved_and_malformed_bots_fail ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
 
      Running tests/winqt_call.rs (target/aarch64-unknown-linux-gnu/debug/build/loco/f927acc6fc14ac1e/out/winqt_call-f927acc6fc14ac1e)
 
@@ -608,7 +612,7 @@ running 2 tests
 test invite_and_canceled_are_notices_without_server_or_token_data ... ok
 test unknown_kind_preserves_string_id_and_duration ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
 
      Running tests/winqt_edit_delete.rs (target/aarch64-unknown-linux-gnu/debug/build/loco/c5098a27c388bf8a/out/winqt_edit_delete-c5098a27c388bf8a)
 
@@ -621,7 +625,7 @@ test only_open_rooms_fetch_uncached_edits_and_late_get_cannot_undo_delete ... ok
 test parallel_int64_arrays_document_rows_and_lenient_feeds ... ok
 test replay_every_packet_including_coalesced_notiread_syncmsg ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.84s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.92s
 
      Running tests/winqt_emoticon.rs (target/aarch64-unknown-linux-gnu/debug/build/loco/d8a06f9dcc03607d/out/winqt_emoticon-d8a06f9dcc03607d)
 
@@ -649,7 +653,7 @@ test only_a_top_level_boolean_counts_and_forward_preserves_the_original_string .
 test only_photos_are_supported_and_negative_status_needs_no_chat_log ... ok
 test shared_text_and_photo_keep_their_types_but_the_reply_is_unmarked ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
 
      Running tests/winqt_media_send.rs (target/aarch64-unknown-linux-gnu/debug/build/loco/425ce48ba9782810/out/winqt_media_send-425ce48ba9782810)
 
@@ -661,7 +665,7 @@ test reaction_queries_match_http_notes ... ok
 test replay_all_frames_and_rebuild_every_client_request ... ok
 test session_dispatch_counter_and_revision_aware_cache ... ok
 
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
 
      Running tests/winqt_messaging.rs (target/aarch64-unknown-linux-gnu/debug/build/loco/43e2f5ecee8ec8a0/out/winqt_messaging-43e2f5ecee8ec8a0)
 
@@ -684,7 +688,7 @@ test open_links_and_host_replies ... ok
 test session_looks_up_each_join_once_and_persists_current_identity ... ok
 test stale_lookup_duplicate_and_history_cannot_undo_rejoin ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.02s
 
      Running tests/winqt_openchat2.rs (target/aarch64-unknown-linux-gnu/debug/build/loco/22c5b0325ea04955/out/winqt_openchat2-22c5b0325ea04955)
 
@@ -699,7 +703,7 @@ test open_direct_keeps_profile_link_through_open_sync_and_message ... ok
 test profiles_and_join_metadata_are_link_local ... ok
 test supplement_can_fill_missing_fields_without_overriding_bson ... ok
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.83s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.90s
 
      Running tests/winqt_openchat3.rs (target/aarch64-unknown-linux-gnu/debug/build/loco/b194e42e1874e042/out/winqt_openchat3-b194e42e1874e042)
 
@@ -713,7 +717,7 @@ test mismatched_roles_and_envelopes_are_rejected ... ok
 test round_trip_all_frames_and_rebuild_client_packets ... ok
 test transfer_refreshes_once_and_kick_blocks_writes_without_join_retries ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.90s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.95s
 
      Running tests/winqt_postlogin.rs (target/aarch64-unknown-linux-gnu/debug/build/loco/894fa78fe7e361c1/out/winqt_postlogin-894fa78fe7e361c1)
 
@@ -731,7 +735,7 @@ test partial_room_reply_preserves_member_indices_and_integer_widths ... ok
 test replay_all_36_frames_and_rebuild_client_requests ... ok
 test sync_arrays_accept_direct_rows_and_msg_envelopes ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s
 
      Running tests/winqt_reply.rs (target/aarch64-unknown-linux-gnu/debug/build/loco/20acdddd588c3306/out/winqt_reply-20acdddd588c3306)
 
@@ -754,7 +758,7 @@ test text_link_and_one_based_grouped_minis ... ok
 test vcard_and_profile ... ok
 test voice_video_renditions_and_file ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
 
      Running unittests examples/live.rs (target/aarch64-unknown-linux-gnu/debug/build/loco/47e83622abdfbe3e/out/live-47e83622abdfbe3e)
 
@@ -776,8 +780,6 @@ running 0 tests
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
 Native Clippy
-    Checking loco v0.1.0 (~/dev/kakaotalk-client-lab/loco)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.85s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.05s
 Clippy for aarch64-unknown-linux-gnu
-    Checking loco v0.1.0 (~/dev/kakaotalk-client-lab/loco)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.84s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s

@@ -178,6 +178,37 @@ pub fn write(chat_id: i64, msg: &str, msg_id: i32) -> Document {
     write_body(chat_id, msg, msg_id, 1, String::new())
 }
 
+pub fn validate_raw(kind: i32, msg: &str, extra: Option<&serde_json::Value>) -> Result<String> {
+    use serde_json::Value as Json;
+
+    // Server-issued card signatures must not be resent or modified.
+    fn signed(value: &Json) -> bool {
+        match value {
+            Json::Object(map) => map.iter().any(|(k, v)| matches!(k.as_str(), "A" | "K" | "ka") || signed(v)),
+            Json::Array(items) => items.iter().any(signed),
+            _ => false,
+        }
+    }
+
+    if kind <= 0 || kind & 0x4000 != 0 { return Err(Error::RawRejected("invalid or deleted type")); }
+    if msg.chars().nth(4000).is_some() { return Err(Error::RawRejected("msg exceeds 4000 characters")); }
+    let compact = match extra {
+        None => String::new(),
+        Some(v) if !v.is_object() => return Err(Error::RawRejected("extra must be an object")),
+        Some(v) if signed(v) => return Err(Error::RawRejected("signature field in extra")),
+        Some(v) => v.to_string(),
+    };
+    if compact.len() > 8192 { return Err(Error::RawRejected("extra exceeds 8192 bytes")); }
+    if msg.trim().is_empty() && matches!(compact.as_str(), "" | "{}") {
+        return Err(Error::RawRejected("blank msg requires nonempty extra"));
+    }
+    Ok(compact)
+}
+
+pub fn write_raw(chat_id: i64, kind: i32, msg: &str, extra: String, msg_id: i32) -> Document {
+    write_body(chat_id, msg, msg_id, kind, extra)
+}
+
 fn write_body(chat_id: i64, msg: &str, msg_id: i32, kind: i32, extra: String) -> Document {
     room(chat_id)
         .push("extra", Value::String(extra))
@@ -585,4 +616,29 @@ impl Push {
     pub fn from_packet(packet: &Packet) -> Result<Self> {
         Self::parse(&packet.header.method, Document::decode(&packet.body)?)
     }
+}
+
+#[test]
+fn raw_write_limits() {
+    use serde_json::json;
+    for kind in [0, 0x4001] {
+        assert!(validate_raw(kind, "ok", None).is_err());
+    }
+    assert!(validate_raw(1, "ok", Some(&json!([]))).is_err());
+    assert!(validate_raw(1, "  ", Some(&json!({}))).is_err());
+    assert_eq!(validate_raw(1, &"😺".repeat(4000), None).unwrap(), "");
+    assert!(validate_raw(1, &"😺".repeat(4001), None).is_err());
+    let payload = "😺".repeat(2046);
+    assert_eq!(validate_raw(1, "", Some(&json!({"x":payload}))).unwrap().len(), 8192);
+    assert!(validate_raw(1, "", Some(&json!({"x":format!("{payload}x")}))).is_err());
+}
+
+#[test]
+fn raw_signature_keys_are_exact() {
+    use serde_json::json;
+    for key in ["A", "K", "ka"] {
+        let extra = json!({"items":[{key:null}]});
+        assert_eq!(validate_raw(71, "", Some(&extra)).unwrap_err().code(), "raw_rejected");
+    }
+    assert!(validate_raw(71, "", Some(&json!({"a":1,"k":1,"KA":1,"Alt":1}))).is_ok());
 }

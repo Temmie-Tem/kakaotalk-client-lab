@@ -10,6 +10,8 @@ import { idString } from './protocol.js';
  * @property {string | undefined} authorId
  * @property {string} text
  * @property {string[]} args
+ * @property {string} rest Command arguments with internal and trailing whitespace intact
+ * @property {(spec: import('./client.js').RawMessage) => Promise<import('./client.js').WriteResult | false>} sendRaw
  * @property {(text: string) => Promise<import('./client.js').WriteResult | false>} reply
  * @property {(item: string) => Promise<import('./client.js').Target | false>} react
  * @property {(sourceLogId: Id) => Promise<import('./client.js').Target | false>} forward
@@ -117,6 +119,10 @@ export class Bot {
     this.#last.set(chatId, now);
     this.#attempts.push(now);
     try {
+      if (action === 'raw') {
+        if (typeof value.msg === 'string' && value.msg) value = { ...value, msg: this.#marker + value.msg };
+        return await this.#client.sendRaw(chatId, value);
+      }
       if (action === 'forward') {
         return await this.#client.request('forward', { chat_id: chatId, log_id: value, to_chat_id: chatId });
       }
@@ -125,7 +131,7 @@ export class Bot {
         : await this.#client.react(chatId, logId, value);
     } catch (error) {
       this.#log(`${action} failed in ${chatId} (${error.code ?? 'error'})`);
-      if (action === 'forward') throw error;
+      if (action === 'forward' || action === 'raw') throw error;
       return false;
     }
   }
@@ -162,11 +168,14 @@ export class Bot {
       }
 
       const text = event.chat_log?.message ?? '';
-      const tokens = text.startsWith(this.#prefix) ? text.slice(this.#prefix.length).split(/\s+/u) : [];
+      const command = text.startsWith(this.#prefix) ? text.slice(this.#prefix.length) : '';
+      const [word, ...tokens] = command.split(/\s+/u);
       // Phones auto-capitalize the first letter ("!Json"), so command names are case-insensitive.
-      const name = tokens.shift()?.toLowerCase();
+      const name = word.toLowerCase();
       const ctx = {
         event, chatId, logId, authorId, text, args: tokens.filter(Boolean),
+        rest: command.slice(word.length).trimStart(),
+        sendRaw: spec => this.#write(chatId, logId, 'raw', spec),
         reply: value => this.#write(chatId, logId, 'reply', value),
         react: item => this.#write(chatId, logId, 'react', item),
         forward: sourceLogId => this.#write(chatId, logId, 'forward', sourceLogId),

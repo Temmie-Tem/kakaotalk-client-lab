@@ -225,13 +225,18 @@ fn check_reply(packet: &Packet, method: &str) -> Result<()> {
     if packet.header.method != method {
         return Err(Error::Malformed("reply method"));
     }
-    if packet.header.status != 0 {
-        return Err(Error::Status(i32::from(packet.header.status)));
+    let header = packet.header.status;
+    let status = if header == 0 { reply_status(packet)? } else { i32::from(header) };
+    if status == 0 { return Ok(()); }
+    // A header rejection may have no BSON body.
+    let doc = Document::decode(&packet.body).unwrap_or_default();
+    let error = if header == 0 { winqt::status_error(status, &doc) } else { Error::Status(status) };
+    if let ("WRITE", Some(Value::String(msg))) = (method, doc.get("errMsg")) {
+        if !msg.is_empty() {
+            return Err(Error::WriteRejected { status: Box::new(error), err_msg: msg.clone() });
+        }
     }
-    match reply_status(packet)? {
-        0 => Ok(()),
-        status => Err(winqt::status_error(status, &Document::decode(&packet.body)?)),
-    }
+    Err(error)
 }
 
 struct OpenRoom {
@@ -866,8 +871,6 @@ impl<S: TimedStream> Session<S> {
     }
 
     fn write_request(&mut self, body: Document) -> Result<(Packet, WriteReply)> {
-        let chat = winqt::optional_int(&body, "chatId")?.ok_or(Error::Malformed("chatId"))?;
-        let message = winqt::optional_int(&body, "msgId")?.ok_or(Error::Malformed("msgId"))?;
         let kind = winqt::kind(&body)?;
         if matches!(kind, 1 | 26) {
             let Some(Value::String(text)) = body.get("msg") else {
@@ -875,8 +878,14 @@ impl<S: TimedStream> Session<S> {
             };
             winqt::validate_text(text)?;
         }
+        self.write_validated(body)
+    }
+
+    fn write_validated(&mut self, body: Document) -> Result<(Packet, WriteReply)> {
+        let chat = winqt::optional_int(&body, "chatId")?.ok_or(Error::Malformed("chatId"))?;
+        let message = winqt::optional_int(&body, "msgId")?.ok_or(Error::Malformed("msgId"))?;
         // A delete may have arrived during ACTION or the typing delay.
-        if kind == 26 {
+        if winqt::kind(&body)? == 26 {
             if let Some(Value::String(extra)) = body.get("extra") {
                 if let Ok(reply) = winqt::Reply::parse(extra) {
                     self.state.recent_logs.check_source(chat, reply.src_log_id)?;
@@ -1222,6 +1231,15 @@ impl<S: TimedStream> Session<S> {
         })
     }
 
+    pub fn send_raw(
+        &mut self, chat_id: i64, kind: i32, msg: &str, extra: Option<&serde_json::Value>,
+    ) -> Result<WriteReply> {
+        let extra = winqt::validate_raw(kind, msg, extra)?;
+        self.send_message(chat_id, self.delays.typing_time(msg), |id| {
+            winqt::write_raw(chat_id, kind, msg, extra, id)
+        })
+    }
+
     /// Send an observed desktop type-20 sticker. Large stickers are receive-only.
     pub fn send_emoticon(
         &mut self,
@@ -1302,7 +1320,8 @@ impl<S: TimedStream> Session<S> {
     ) -> Result<WriteReply> {
         self.begin_message(chat_id, delay)?;
         let id = self.state.msg_id_counter.get_or_insert_default().peek();
-        let (_, reply) = self.write_request(build(id))?;
+        // Each builder's caller validates before opening. Raw WRITE permits attachment-only content.
+        let (_, reply) = self.write_validated(build(id))?;
         self.mark_read(chat_id, reply.log_id)?;
         Ok(reply)
     }
