@@ -600,3 +600,132 @@ impl Scenario for Case {
 
 #[path = "common/renewal.rs"]
 mod renewal;
+
+#[test]
+fn activity_and_idle_presence_across_direct_resume_with_saved_cursor() {
+    use std::sync::{Arc, atomic::{AtomicU64, Ordering}};
+    use std::time::Instant;
+    use loco::transport::TlsTarget;
+
+    let clock = Arc::new(AtomicU64::new(0));
+    let start = Instant::now();
+    let mut roots = rustls::RootCertStore::empty();
+    let ticket = common::server("ticket-loco.kakao.com", &mut roots);
+    let cold = common::server("kakao.com", &mut roots);
+    let resume = common::server("kakao.com", &mut roots);
+    let (c1, s1) = common::Pipes::pair();
+    let (c2, s2) = common::Pipes::pair();
+    let (c3, s3) = common::Pipes::pair();
+    let route = "127.0.0.1:9001".parse().unwrap();
+    let chat = "127.0.0.1:9002".parse().unwrap();
+    let peer = std::thread::spawn(move || {
+        harness::ticket(StreamOwned::new(ticket, s1), chat, 42);
+        let mut s = StreamOwned::new(cold, s2);
+        let login = request(&mut s, 2, "LOGINLIST");
+        assert_eq!(login.get("bg"), None);
+        let welcome = status(0).push("chatDatas", Value::Array(vec![]));
+        s.write_all(&frame(2, "LOGINLIST", welcome)).unwrap();
+        exchange(&mut s, 3, "SETST", winqt::setst(1));
+        exchange(&mut s, 4, "GETTOKEN", winqt::gettoken());
+        assert_eq!(request(&mut s, 5, "BLSYNC"), winqt::blsync(1, 1));
+        exchange(&mut s, 6, "PING", winqt::ping());
+        assert_eq!(request(&mut s, 7, "SETST"), winqt::setst(2));
+        // Delay the SETST reply until another request proves next_event returned.
+        assert_eq!(request(&mut s, 8, "PING"), winqt::ping());
+        s.write_all(&[frame(7, "SETST", status(0)), frame(8, "PING", status(0))].concat()).unwrap();
+
+        exchange(&mut s, 9, "PING", winqt::ping());
+        exchange(&mut s, 10, "CHATONROOM", winqt::chatonroom(7, 0));
+        exchange(&mut s, 11, "NOTIREAD", winqt::notiread(7, 0));
+        assert_eq!(request(&mut s, 12, "SYNCMSG"), winqt::syncmsg(7, 0, 0, 0));
+        let sync = status(0).push("isOK", Value::Bool(true)).push("chatLogs", Value::Null);
+        s.write_all(&frame(12, "SYNCMSG", sync)).unwrap();
+        exchange(&mut s, 13, "ACTION", winqt::action(7, 1));
+        assert_eq!(request(&mut s, 14, "SETST"), winqt::setst(1));
+        // WRITE must arrive before we acknowledge the presence change.
+        let reply = written(&mut s, 15, 81);
+        s.write_all(&[frame(14, "SETST", status(0)), reply].concat()).unwrap();
+        exchange(&mut s, 16, "NOTIREAD", winqt::notiread(7, 81));
+        exchange(&mut s, 17, "NOTIREAD", winqt::notiread(7, 81));
+        exchange(&mut s, 18, "PING", winqt::ping());
+        exchange(&mut s, 19, "SETST", winqt::setst(2));
+        exchange(&mut s, 20, "PING", winqt::ping());
+
+        let mut s = StreamOwned::new(resume, s3);
+        let bg = request(&mut s, 2, "LOGINLIST");
+        assert_eq!(s.conn.server_name(), Some("kakao.com"));
+        assert_eq!(bg.encode(), login.push("bg", Value::Bool(true)).sorted().encode());
+        let welcome = status(0).push("chatDatas", Value::Array(vec![room(7, "MultiChat", &[17], 31, 5)]));
+        s.write_all(&frame(2, "LOGINLIST", welcome)).unwrap();
+        exchange(&mut s, 3, "GETTOKEN", winqt::gettoken());
+        exchange(&mut s, 4, "MCHATLOGS", winqt::mchatlogs(&[7], &[15]));
+        let created = Document::new().push("chatId", Value::Int64(8))
+            .push("type", Value::String("MultiChat".into())).push("lastLogId", Value::Int64(33));
+        let push = Document::new().push("chatId", Value::Int64(8)).push("chatRoom", Value::Document(created));
+        s.write_all(&frame(401, "SYNCCREATE", push)).unwrap();
+        exchange(&mut s, 5, "PING", winqt::ping());
+        exchange(&mut s, 6, "SETST", winqt::setst(1));
+        for id in [7, 8] {
+            let reply = written(&mut s, id, 80 + i64::from(id));
+            s.write_all(&reply).unwrap();
+        }
+        exchange(&mut s, 9, "PING", winqt::ping());
+        exchange(&mut s, 10, "SETST", winqt::setst(2));
+        exchange(&mut s, 11, "PING", winqt::ping());
+    });
+    let config = || {
+        let mut cfg = SessionConfig::new(WIN_QT, 42, "test-device".into(), "test-token".into());
+        cfg.checkin_target = Some(TlsTarget { connect_addr: route, server_name: "ticket-loco.kakao.com".into() });
+        cfg.root_store = Some(roots.clone());
+        cfg.delays = Delays { away: Delays::default().away, ..Delays::ZERO };
+        cfg.write_limits.min_interval = Duration::ZERO;
+        let now = clock.clone();
+        cfg.room_clock = Arc::new(move || start + Duration::from_secs(now.load(Ordering::SeqCst)));
+        cfg
+    };
+    let mut sockets = [(route, c1), (chat, c2), (chat, c3)].into_iter();
+    let mut dial = |addr| {
+        let (expected, socket) = sockets.next().unwrap();
+        assert_eq!(addr, expected);
+        Ok(socket)
+    };
+    let (mut session, _) = Session::login_with_dialer(config(), &mut dial).unwrap();
+    let tick = |s: &mut Session<common::Pipes>, seconds| {
+        clock.store(seconds, Ordering::SeqCst);
+        assert_eq!(s.next_event(Duration::ZERO).unwrap(), None);
+    };
+    tick(&mut session, 179);
+    session.send_request("PING", winqt::ping()).unwrap();
+    tick(&mut session, 180);
+    session.send_request("PING", winqt::ping()).unwrap();
+    tick(&mut session, 360);
+    session.send_request("PING", winqt::ping()).unwrap();
+    session.open_room(7).unwrap();
+    session.send_text(7, "text").unwrap();
+    tick(&mut session, 361);
+    session.mark_read(7, 81).unwrap();
+    session.close_room(7);
+    tick(&mut session, 539);
+    session.send_request("PING", winqt::ping()).unwrap();
+    tick(&mut session, 540);
+    session.send_request("PING", winqt::ping()).unwrap();
+
+    let mut cfg = config();
+    cfg.resume_target = Some(session.loco_target().clone());
+    cfg.sync_state.last_log_id.insert(7, 15);
+    drop(session);
+    let (mut session, _) = Session::login_with_dialer(cfg, dial).unwrap();
+    assert!(matches!(session.next_event(TIMEOUT).unwrap(), Some(Push::Other { method, .. }) if method == "SYNCCREATE"));
+    assert!(session.take_control_update());
+    assert_eq!(session.sync_state().last_log(8), 33);
+    tick(&mut session, 800);
+    session.send_request("PING", winqt::ping()).unwrap();
+    session.send_request("WRITE", winqt::write(7, "text", 41)).unwrap();
+    tick(&mut session, 900);
+    session.send_request("WRITE", winqt::write(7, "text", 42)).unwrap();
+    tick(&mut session, 1079);
+    session.send_request("PING", winqt::ping()).unwrap();
+    tick(&mut session, 1080);
+    session.send_request("PING", winqt::ping()).unwrap();
+    peer.join().unwrap();
+}

@@ -22,3 +22,7 @@ WireGuard 설정 파일 경로는 기존 VM과 같은 경로로 지정합니다.
 ```sh
 .toolchain/mitm/bin/python pc/mitm/card_schema.py --replay input.jsonl --out schema.json
 ```
+
+## 장시간 캡처
+
+[관찰] 캡처 프록시는 TCP 연결이 600초 동안 유휴 상태면 `Closing connection due to inactivity`를 기록하고 연결을 닫았습니다. 공식 PC 앱의 LOCO PING도 600초 간격이어서 PING 직전에 프록시가 먼저 끊을 수 있습니다. 장시간 관찰할 때는 mitmproxy의 `tcp_timeout`을 600초보다 길게 설정하세요.

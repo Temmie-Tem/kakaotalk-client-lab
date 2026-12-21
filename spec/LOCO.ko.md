@@ -6,7 +6,7 @@
 
 [관찰] `frames`에는 16개 프레임의 방향·순서·번호·본문 길이가, `methods`에는 방향별 필드와 자료형이 있다. 헤더부터 끝까지 바이트가 있는 자료는 CHECKIN 요청·응답, LOGINLIST 요청, SETST·GETMETAS·BLSYNC 요청이다. HTTP 자료는 `http[0]`에, 연결과 읽기 단위는 `transport`에 있다.
 
-[추정] 이 문서의 적용 범위는 본인 계정의 상호운용성 연구와 오프라인 재현이다. 한 회차의 순서와 값이 모든 기기·세션에 필수인지는 확인하지 못했다. 아래에서 **[관찰]**은 각 절의 관찰 벡터, **[문서]**는 각 경로의 비교 자료, **[추정]**은 해석과 구현 선택을 뜻한다. 꺾쇠 안은 대체값이다.
+[추정] 이 문서의 적용 범위는 본인 계정의 상호운용성 연구와 오프라인 재현이다. 한 회차의 순서와 값이 모든 기기·세션에 필수인지는 확인하지 못했다. 아래에서 **[관찰]**은 각 절의 관찰 벡터와 계정 소유자가 제공한 공식 PC 앱 관찰 기록, **[문서]**는 각 경로의 비교 자료, **[추정]**은 해석과 구현 선택을 뜻한다. 꺾쇠 안은 대체값이다.
 
 ## 2. 프레임 형식
 
@@ -197,6 +197,14 @@
 
 [추정] 파일에는 메시지 본문과 첨부 원문이 평문으로 들어간다. 미디어 URL과 서명도 포함될 수 있으므로 비공개로 관리한다. 예제는 Unix에서 권한 0600으로 임시 파일을 새로 만들고 기록과 동기화를 마친 뒤 이름을 바꿔 기존 파일을 원자적으로 교체한다.
 
+### 8.4 연결이 끊긴 뒤의 재접속
+
+[관찰] 2026-12-20~22 공식 PC 앱의 LOCO 연결 38건을 비교했다. 처음 실행할 때는 CHECKIN 뒤 새 연결에서 `bg` 없이 LOGINLIST를 보냈다. [캡처 프록시의 유휴 시간 제한](../pc/mitm/README.ko.md#장시간-캡처)으로 연결이 끊기면 0.01~0.05초 안에 CHECKIN을 생략하고 직전 `host:port`로 다시 연결했다. CHECKIN 후 20~120분이 지나 `cacheExpire`(600 또는 3600초)를 넘긴 사례도 있었다.
+
+[관찰] 재접속 LOGINLIST에서 달라진 것은 `appVer`와 `chatIds` 사이의 `bg: true`(BSON 불리언)뿐이었다. 이어 GETTOKEN → MCHATLOGS만 요청했다. SETST·GETMETAS·MEMBER·BLSYNC 요청은 없었고 PING 주기는 같았다.
+
+[추정] 데몬은 온라인 상태가 60초 이상 이어진 뒤 재시도할 수 있는 통신 오류가 나면 직전 주소로 즉시 한 번만 접속한다. 더 짧은 세션이나 재접속 중 통신 오류에는 기존 대기 후 CHECKIN을 거친다. 주소는 메모리에만 둔다. CHANGESVR는 즉시 CHECKIN으로 돌아가고 KICKOUT 등 종료 오류는 재시도하지 않는다. 두 로그인 경로 모두 8.2절의 이력 위치를 쓴다.
+
 ## 9. 프로필 비교표
 
 | 근거 | 프로필 | 전송과 경로 | 계정·요청 특징 | 출처 |
@@ -216,7 +224,13 @@
 
 [관찰] PING 요청의 본문은 빈 BSON 문서 5바이트(`05 00 00 00 00`)다. 서버는 같은 번호로 `status`(int32) 0을 보냈다.
 
-[추정] Windows 프로필의 기본 간격을 600초로 둔다. 읽음 표본의 PING 간격은 10.4절과 같다. 단일 스레드 구현은 `next_event`에서 송수신 없이 이 간격이 지나면 PING을 보낸다. 호출자가 이벤트 처리를 멈춘 동안에는 별도 타이머가 동작하지 않는다.
+[관찰] 8.4절의 각 세션에서 PING 간격은 정확히 600초였다(한 세션 최장 2시간 관찰). 최초 로그인 시 SETST는 1, 약 180초간 입력이 없으면 2, 입력하면 다시 1로 바뀌었다. 한 세션에서 수십 차례 전환되기도 했다. 한 방만 `sinces=[0]`으로 다시 조회한 MCHATLOGS의 간격은 703~1800초로 불규칙했다(10.4절).
+
+[관찰] 매 PING과 동시에 talk-pilsner에 GET `/ping`, `/talk/friends/sync`, `/talk/account/more_settings`를, katalk에 POST `/win_qt/friends/diff.json`을 보냈다. `/s2event/publish`는 1800초마다, `bolt/log`·tiara·sentry는 이벤트가 있을 때 전송했다. 광고 배너가 보이는 동안 약 62초마다 갱신하고 `bimp`·`vimp`로 노출을 보고했다.
+
+[추정] Rust의 `next_event`는 송수신 없이 600초가 지나면 PING을 보낸다. 통신이 계속되면 공식 앱의 고정 주기와 달라질 수 있다. 일반 로그인은 SETST 1을 보내고, `bg=true` 재접속은 첫 사용자 요청 직전까지 SETST를 생략한다. 발신 등 실제 사용자 요청 직전에 상태가 2이거나 알 수 없으면 1로 바꾸고, 일반 로그인 또는 마지막 사용자 요청 뒤 180초가 지나면 2로 바꾼다. 읽음·동기화는 상태를 바꾸지 않는다. 주기적으로 1로 바꾸거나 입력 시각을 무작위로 정해 활동을 꾸며내지 않는다. 호출자가 이벤트 처리를 멈추면 타이머도 처리되지 않는다.
+
+[추정] 기기 식별자를 임의로 꾸미거나 사용 통계·광고 노출을 전송하지 않는다. HTTP 600초 주기 요청은 구현하지 않았고 응답 데이터를 실제로 쓸 때만 도입을 검토한다.
 
 ### 10.2 방 열기와 텍스트 발신
 
@@ -268,6 +282,10 @@
 
 [추정] DECUNREAD의 `userId`로 읽은 사람을 구분한다. 요청 응답을 기다리는 동안 다른 번호로 도착한 푸시는 순서대로 보관하고 메서드 이름으로 종류를 구분한다.
 
+[관찰] 12월 22일 PC 방장 시험에서 본 피드의 `authorId`는 모두 행위자였다. 부방장 지정·내보내기는 방장, 입장은 입장한 회원, 게시물·일정·팀채팅 생성은 만든 사람이었다. 대상은 본문의 `member`·`members`·`eventUser` 등을 유형별로 확인한다. [22절](#22-채팅봇)의 봇 변경은 Rust가 `eventUser`를 행위자로 해석한다. [24.4절](#244-방장-위임과-설정-변경)의 기존 `feedType=27`에는 `authorId=0`인 사례도 있다.
+
+[관찰] 관리 요청 후 서버가 피드를 생성했다. PC가 `type=0`을 직접 발신한 사례는 없었다. [미확인] Rust `send_raw`는 이 유형을 의도적으로 거부한다. 서버가 직접 발신을 수락하는지는 시험하지 않았다. 이런 권한 검사는 승인된 버그 바운티 범위에서만 다룬다.
+
 ### 10.4 방 열기, 자동 읽음과 발신 제한
 
 [관찰] `winqt_messaging.json`에서 ACTION은 644.4초, WRITE는 649.1초에 기록됐다. MSG와 그 뒤 NOTIREAD 요청은 모두 666.9초에 기록됐고 응답은 667.0초에 왔다. 동일한 방에서 두 번째 발신을 한 기록은 없다.
@@ -299,7 +317,7 @@
 
 [추정] 열린 방의 MSG는 수신 처리 시 바로 해당 로그 ID로 NOTIREAD를 보낸다. 다른 응답을 기다리거나 입력 대기 중에도 처리한다. 수신 자동 읽음을 끄면 MSG에 따른 통지만 생략한다. 닫힌 방의 MSG도 위치와 캐시를 갱신한다. 닫힌 방에 대한 NOTIREAD와 SYNCMSG는 명시적 요청도 전송 전에 거절한다. 단일 스레드 호출자가 수신 처리를 멈춘 시간까지 포함해 0.1초 이내를 보장할 수는 없다.
 
-[추정] 로컬 기본 제한은 세션 전체에서 WRITE와 FORWARD를 합쳐 발신 간격 최소 1.5초, 직전 60초 동안 최대 10회다. 전송 결과가 불확실한 시도도 센다. 초과 시 기다리거나 다시 보내지 않고 오류를 반환한다. 세션을 새로 만들면 횟수는 초기화된다. 서버의 제한값은 확인되지 않았다. KICKOUT 또는 CHANGESVR를 받으면 해당 세션의 전송을 중단한다. 재접속과 요청 재시도는 자동으로 하지 않는다.
+[추정] 로컬 기본 제한은 세션 전체에서 WRITE와 FORWARD를 합쳐 발신 간격 최소 1.5초, 직전 60초 동안 최대 10회다. 전송 결과가 불확실한 시도도 센다. 초과 시 기다리거나 다시 보내지 않고 오류를 반환한다. 세션을 새로 만들면 횟수는 초기화된다. 서버의 제한값은 확인되지 않았다. KICKOUT 또는 CHANGESVR를 받으면 해당 세션의 전송을 중단한다. 세션 자체는 요청을 다시 보내지 않는다. 데몬의 재접속 정책은 8.4절과 같다.
 
 ### 10.5 발신 번호(`msgId`) 카운터
 
@@ -615,6 +633,25 @@
 
 [추정] `voteactive_*` 카드는 슬롯 번호순으로 빈 항목을 건너뛴다. 공지에는 제목과 마감 시각을 표시한다. 투표 참여는 웹 기능으로 구현 범위에서 제외한다(`winqt_poll.json` http.auth, http.vote).
 
+### 23.1 톡보드 게시물과 공지 해제
+
+[관찰] PC는 katalk GET `/win_qt/account/login_token.json`과 accounts 웹 로그인 리디렉션을 거쳐 `talkboard.kakao.com`에서 공지를 편집했다. POST `/web/chats/{chatId}/posts`의 본문은 아래 형태였다. 응답에는 `id`(16진수 24자리)와 `code`가 왔다.
+
+```text
+{title, body:{type:"doc", content:[{type:"paragraph", attrs:{indent},
+  content:[{type:"text", marks:[{type:"bold"}], text}]}]}, components:[], notice:true}
+```
+
+[관찰] 등록 후 FEED 29의 `link.WEB`가 톡보드 게시물 보기 주소를 가리켰다. 뒤이어 CHGMOMETAS `t=1`의 `ct` JSON에 `id, owner_id, type, created_at, revision, notice, notice_setter_id, json_content` 등이 왔다. 글(`TEXT`)에는 `content`, 투표(`POLL`)에는 `subject`가 있었다. 파일 공지는 20절을 참조한다.
+
+[관찰] 같은 방에서 DELETE `/web/chats/{chatId}/notices/{postId}`로 공지를 해제하자 CHGMOMETAS `t=1`에 남은 최상단 공지가 왔다. DELETE `/web/chats/{chatId}/posts/{postId}`로 게시물 자체를 지웠을 때는 LOCO 푸시가 없었다. PC는 talk-pilsner GET `/talkboard/api/chats/{id}/notices?revision=`으로 `{chatId,updateRevision,badgeRevision,pins[{pinId,type,content[],webLink}],code}`도 받았다.
+
+### 23.2 오픈채팅 일정
+
+[관찰] 오픈채팅 일정은 `open.kakao.com`의 moim API를 썼다. 목록은 GET `/moim/chats/{chatId}/posts?type=&link_id=`, 생성은 POST `/moim/chats/{chatId}/posts`, 삭제는 DELETE `/moim/posts/{postId}?link_id=`였다. 생성 폼(`application/x-www-form-urlencoded`)에는 `object_type, schedule_content`(JSON), `notice, from_chatlog, link_id`가 있었다. 응답 JSON의 `schedule`에는 `id, subject, start_at, end_at, all_day, alarm_at, ask_attend, attendees_count, absentees_count, post_id, permission, created_at`이 왔다.
+
+[관찰] 생성·삭제 뒤 서버가 작성자를 일정 생성자로 표시한 MSG 96을 보냈다. 본문은 각각 ‘[일정] 제목’, ‘[일정 취소] 제목’이고 첨부는 `{os[{st,tt,stAt,edAt,alAt,t}],subtype,title,scheduleId,eventAt,alarmAt,version{and,ios,mac,win}}`이었다. PC의 WRITE는 없었다.
+
 ## 24. 오픈채팅
 
 [관찰] 그룹 생성 CREATELINK(`lt=2`)의 응답은 `ol.li`(링크 ID, i64), `ol.lu`(초대 주소), `ol.olu`(방장), `chatRoom.chatId`, `chatRoom.type="OM"`을 담았다. MCHATLOGS(`sinces=[0]`)로 방장의 입장 공지를 받은 뒤 CHATONROOM을 보냈다. UPDATELINK는 참여 코드 `pc`를 포함한 설정 전체를 보내고 갱신된 `ol`을 받았다(`winqt_openchat.json` notes.create, notes.update).
@@ -632,8 +669,6 @@
 | 송수신 | 일반 WRITE 요청에는 링크 ID가 없고 응답에는 `authorNickname`이 있다. NOTIREAD 순서는 `chatId:i64, li:i32, notiRead:true, watermark:i64`다. MSG에 `authorNickname, notiRead, li:i64`가 왔다. | `winqt_openchat.json` notes.write |
 | 부방장 지정·해제 | SETMEMTYPE(`c,li,mids:[상대 ID],mts:[4]`) 응답에 `feedType=11, member`와 `mids,mts,pvs`가 왔다. 자체 클라이언트에서도 지정·해제와 재입장 후 재지정을 확인했다. 푸시의 `members[]`에는 `mt,nickName,userId`가 있었다. | `winqt_openchat.json` notes.sub_host, 실서버 15·17번 |
 | 내보내기·해제 | KICKMEM(`c,li,mid,r=false`) 응답에 `chatId,kid`와 `feedType=6, member`가 왔다. 재입장이 막혔고 KLDELITEM(`c,kid,li`)으로 해제 후 다시 입장했다. 자체 클라이언트에서도 두 요청이 수락됐다. `kid`는 해당 방의 상대 `userId`와 같았고 내보내기·재입장 푸시는 각각 `feedType=6`과 `feedType=4`였다. | `winqt_openchat.json` notes.kick, notes.unblock, 실서버 16번 |
-
-[관찰] 관리 화면은 GET `https://open.kakao.com/c/link/settings`로 참여 조건과 카테고리를 조회했다. 내보내기 목록은 GET `open.kakao.com`의 `kickedMembers[]`로 받았다. 목록의 경로는 표본에 없다(`winqt_openchat.json` http.link_settings, http.kicked_list).
 
 [추정] 구현은 방별로 종류·링크 ID·멤버를 저장하고 표시할 때 ID로 닉네임을 찾는다. NEWMEM마다 새 ID를 한 번만 조회하며 MEMBER 원소가 i32 범위를 벗어나면 i64를 쓴다. SYNCACTION은 입력 표시로만 쓴다(`winqt_openchat.json` notes.join, notes.display, notes.write, `winqt_bot.json` notes.bot_add).
 
@@ -667,9 +702,22 @@
 - [관찰] SYNCMEMT는 SETMEMTYPE에 대응하는 푸시다. 부방장 지정은 `feedType=11, mts=[4]`, 해제는 `12, [2]`였다. 모바일 UI는 방장 변경 후 24시간 이내 재변경을 막았다. PC에서 해당 요청이나 상태 코드는 확인할 수 없었다(`winqt_openchat3.json` notes.syncmemt, notes.host_cooldown).
 - [관찰] LNKUPDATED의 `ol`에 방 이름 `ln`, 소개 `desc`, 선택 필드 `omt.tags[]`의 `{t:1,c:문구}`가 왔다. `ml`은 INFOLINK·LNKUPDATED에서 빠지고 JOININFO에서는 보였다. 운영진 전용 발언을 켰을 때 FEED의 `feedType=27,eventType=2,authorId=0,li=null`도 관찰했다(`winqt_openchat3.json` notes.lnkupdated, notes.join_kicked).
 - [관찰] 모바일에서 운영진(관리자) 전용 발언을 껐다가 다시 켰다. FEED(`feedType=27,authorId=0`)의 `eventType`은 끄기 1, 켜기 2였다. 매번 SYNCLINKUP `{ol}`이 뒤따랐다. 이전에 켜진 상태에서 받은 LNKUPDATED의 `ol`과 키 구성이 같았고 값이 달랐던 `vt,pa,ml,omt` 중 이 설정을 나타내는 필드는 식별하지 못했다(실서버 20번).
-- [추정] 이 설정은 `ol` 외부에 저장하고 클라이언트에는 피드로만 알린다. [미확인] 모바일 앱이 설정을 바꿀 때 보낸 요청은 이 환경에서 캡처하지 못했다.
+- [미확인] 모바일 앱의 변경 요청과 `ol`에서 이 설정을 읽는 방법은 확인하지 못했다. 아래 PC 발신에서는 `linkWritable`로 구분했다.
 - [관찰] 부방장과 일반 멤버의 텍스트는 MSG `{chatId,logId,authorNickname,chatLog:{type:1,scope:1,attachment:"{}",…},noSeen,notiRead,li}` 형식이었다. 등급 필드는 없었고 운영진 전용 발언을 켜거나 꺼도 형식은 같았다(실서버 21번).
 - [추정] 공식 앱은 MEMBER 응답과 SETMEMTYPE·SYNCMEMT로 갱신한 멤버 목록의 `mt`로 방장·부방장 배지를 표시한다.
+
+[관찰] PC에서 방장 계정으로 관리 화면을 열면 GET `open.kakao.com/c/link/settings?linkId=`로 참여 조건과 카테고리를 조회했다. 옵션을 하나씩 바꿔도 매번 UPDATELINK에 `ac, categoryId, desc, disabledAutoHide, disabledStaffAllMention, friendsNicknameDuplicable, guestUrlAccess, gvr, li, linkWritable, lip, ln, ml, pc, sc`를 모두 보냈다([실서버 23번](LIVE_TESTS.ko.md#2-실행-기록)).
+
+| PC 설정 | [관찰] UPDATELINK와 화면의 대응 |
+|---|---|
+| 관리자만 말하기 | 켜면 `linkWritable=false`. 멤버가 받은 [FEED 27](#244-방장-위임과-설정-변경)의 `eventType`은 켜기 2, 끄기 1이다. |
+| 멤버 보이스룸 개설 허용 | `gvr`. 관리자만 말하기를 켜면 이 옵션을 바꿀 수 없었다. |
+| 전체 멘션은 방장만 | 켜면 `disabledStaffAllMention=true` |
+| 신고 메시지 가리기 | 켜면 `disabledAutoHide=false` |
+| 카테고리 | `categoryId`는 일상 3, 취미 10 |
+| 이름·소개 | 각각 `ln`·`desc` |
+
+[미확인] `ac`와 `guestUrlAccess`의 의미는 확인하지 못했다. 참여 프로필은 방을 만든 뒤에는 조회만 가능했다.
 
 ### 24.5 내보내기·재입장·나가기
 
@@ -677,13 +725,52 @@
 - [관찰] 웹 초대 코드 조회는 JOININFO `{ei:코드,params:"l=<코드>&r=EW"}`였다. 내보내기 상태에서는 `-810`, 해제 후에는 `ol,mcnt,rt,rc,uechk,category`가 왔다. 이전 방의 CHATONROOM은 `-815`(멤버 아님)였고 재시작 후 재참여 확인 시 JOINLINK `{li}`를 보냈다(`winqt_openchat3.json` notes.join_kicked, notes.stale_room).
 - [관찰] 공식 PC 클라이언트는 방을 만든 사람이 방장 권한을 넘긴 뒤에도 나가기를 누르자 DELETELINK `{li}`를 두 번 보냈다. 매번 `-805`(방장만 삭제 후 나가기 가능)를 받고 INFOLINK로 다시 조회했다. 구현은 현재 본인 등급 `mt/lmt=1`일 때만 삭제 요청을 만들고 전송한다. 일반 멤버 나가기 명령은 미관찰이다(`winqt_openchat3.json` notes.leave_bug).
 - [관찰] 약 30분 동안 입장 관련 요청 약 5건 후 JOINLINK가 `-336`(참여 제한)을 반환했다. 이 표본으로 제한 기준을 정할 수 없다. 구현은 `errMsg,errUrl,errUrlLabel`을 보존하고 JOININFO·JOINLINK를 자동 재시도하지 않는다(`winqt_openchat3.json` notes.rate_limit).
+- [관찰] PC 방장이 본 내보내기 목록은 GET `open.kakao.com/c/link/kickedMembers?linkId=` → `{kickedMembers[],status}`였다. 이전 표본에 없던 경로를 확인했다(`winqt_openchat.json` http.kicked_list, 실서버 24번).
+- [관찰] 90일 이력 탭은 talk-pilsner GET `/openchat/v1/kick-histories?linkId=` → `{histories[],nextCursor,status}`였다. 항목은 `historyId, action`(`KICK`·`RELEASE`), `actionAt, actor, target`이다. 두 인물 모두 `userId,nickname,profileImageUrl,profileType`이 있고 `actor`에는 `linkMemberType`도 있었다.
 
 ### 24.6 보이스룸과 카드 표시
 
 - [관찰] CHGMETA `meta.type=16`의 `content`에는 `liveon,title,startTime,updateTime,callId,blind` 등이, 17에는 `count`가 왔다. 종료 시 인원은 0, `liveon`은 false였다. MSG 52의 본문과 첨부에는 `vr_invite` 또는 `vr_bye`, 문자열 `callId`와 `duration`이 있다. 화면에만 표시한다(`winqt_openchat3.json` notes.voice_room).
 - [관찰] 사다리 게임은 MSG 71의 `P.SID=talk_minigame`, `C.BUL[].BU.T="사다리 타기"`로 표시한다. OM 사진은 MSG 2에 `pushAlert=false`, `chatLog.msgId=0`이 왔다. 1:1 투표 마감 알림은 MSG 100의 `TID=votealert_txt_01`, `P.SID=talk_vote`, `P.ME`와 `C.Button.buttons[]`를 쓴다(`winqt_openchat3.json` notes.minigame, notes.photo_open, notes.poll_reminder).
 
-## 25. 미확인 사항
+### 24.7 개인별 방 설정과 오픈채팅 하트
+
+- [관찰] PC에서 입장·퇴장 표시를 끄거나 켤 때 발신은 없었다. 꺼도 입퇴장 피드는 계속 왔다. 방 메뉴의 알림(종)·고정도 발신이 없었다. [추정] PC의 로컬 표시 설정이다.
+- [관찰] 즐겨찾기(별)는 계정별 서버 설정이다. SETMCMETA `{chatId,type:"favorite",content:"true" 또는 "false"}` → `{revision,type,content,status}`로, `content`는 문자열이었다.
+- [관찰] 오픈채팅 하트는 공개 집계되는 링크 좋아요다. REACT `{li,rt:1}`(추가) 또는 `{li,rt:0}`(취소)에 `{status,errMsg}`가 왔다.
+
+## 25. 팀채팅
+
+### 25.1 생성과 메시지
+
+[관찰] PC의 새 채팅 → 팀채팅에서 ‘loco team’을 만들었다. LOCO CREATE는 없었고 HTTP 요청은 다음 순서였다. 키 관련 값은 생략하고 필드명만 적었다(바이너리는 base64).
+
+1. alcatraz의 `exchangeKeys/status`에서 `keyPairHash, publicKey`를 확인했다.
+2. 기기에서 처음 설정할 때는 My비밀번호 설정·확인으로 `zert/pin/v1` 아래 `salt`·`register`·`verify`를 거쳤다. `registerKey`에는 `hashedPrivateKey, pinEncryptedPrivateKey, pinHmac, serviceCode, tokenEncryptedPrivateKey, tokenHmac`이 있었다.
+3. PUT `exchangeKeys`로 기기 공개키를 등록한 뒤 POST `exchangeKeys/members`를 보냈다.
+4. POST `/alcatraz/v1/chat/create`의 본문은 `{backup,memberIds[],memberKeys[{encPrivateKey,encSymmetricKey,exchangePublicKey,userId}],name,permission{INVITE},privateKey,profileImageUrl,publicKey}`였다.
+
+[관찰] 생성 직후 한 번 본 SYNCCREATE는 `{chatId,hostId,chatRoom}`이었다. `chatRoom`에는 `chatId,members,activeMemberIds[],watermarks[],lastMessage,lastUpdatedAt,lastLogId,newMessageCount,type,pushAlert,metaRevisions,metas[]`가 왔다. 방 유형은 `MultiChat`, 메타 항목은 `{type,revision,authorId,content,updatedAt}`이었다. 메타 3은 방 이름, 15의 내용은 `{warehouse:true,hostId,revision}`이었다. 이어 FEED 18(팀채팅 시작)을 받았다.
+
+[관찰] CHATONROOM과 WRITE·MSG는 일반 그룹과 같았다. TLS 안의 LOCO 본문에서 `type=1,scope=1`의 평문과 같은 형식의 멘션 첨부를 확인했다. [추정] 방별 키는 ‘팀 데이터’ 저장소(warehouse)를 보호하는 용도로 보인다. [미확인] 유료 톡클라우드 백업은 켜지 않아 실제 키 사용처는 확인하지 못했다.
+
+[추정] Rust는 SYNCCREATE로 추가되거나 생성된 방을 목록에 반영하고 기존 팀채팅에서 메시지만 읽고 쓴다. 키 교환과 팀채팅 생성은 구현하지 않았다.
+
+### 25.2 관리와 부가 기능
+
+[관찰] 팀채팅은 talk-pilsner POST `/alcatraz/v1/chat/update`로 관리했다. 오픈채팅에서 같은 FEED 11·12를 일으키는 요청은 LOCO SETMEMTYPE이다(24.4절).
+
+| 요청 본문 | [관찰] 이후 LOCO 푸시 |
+|---|---|
+| `{chatId,addStaff:[userId]}` | FEED 11과 CHGMETA 유형 15(리비전 1 증가) |
+| `{chatId,removeStaff:[userId]}` | FEED 12와 CHGMETA 유형 15 |
+| `{chatId,permission:{INVITE}}`(`HOST`·`STAFF`·`MEMBER`) | CHGMETA 유형 15만 수신 |
+
+[관찰] 변경 응답과 `chat/info`에 `chatId,name,hostId,accessiblePrevChat,accessibleLogId,status`(`ACTIVE`), `revision,memberRescueStatus,warehouseKeyUpdateStatus,warehouseBackupStatus,createdAt,permission{INVITE,WRITE,BOT},staff[],restrictions[]`가 있었다.
+
+[관찰] 팀 데이터 탭은 GET `warehouse/{chatId}/usage`를 썼다. 브리핑 보드의 `jordy/talk/todo`와 `yessages`는 계정 단위였다. 팀 캘린더는 오픈채팅 일정의 moim과 달리 talk-pilsner `/calendar/talk/team/…`을 썼다.
+
+## 26. 미확인 사항
 
 - [관찰] `X-VC`의 생성 방식과 다른 빌드·설치·계정에서의 변화는 기록에 없다.
 - [추정] GETCONF 또는 booking을 호출하는 조건, 경로 캐시가 없을 때의 동작은 미확인이다.

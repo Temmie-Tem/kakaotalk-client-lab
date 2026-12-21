@@ -70,7 +70,7 @@ impl<S: TimedStream> Session<S> {
     }
 
     fn commit_media(&mut self, chat: i64, body: Document, id: i32) -> Result<WriteReply> {
-        self.writes.record()?;
+        self.record_write()?;
         let (_, reply) = self.finish_write("WRITEMEDIA", body, chat, id.into())?;
         self.mark_read(chat, reply.log_id)?;
         Ok(reply)

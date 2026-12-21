@@ -22,6 +22,8 @@ pub struct RoomInfo {
     pub kind: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub team: bool,
     pub link_id: Option<i64>,
     pub opt: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -295,7 +297,8 @@ impl SyncState {
             if room.kind.as_ref().is_some_and(|old| old != t) {
                 *room = RoomInfo::default();
             }
-            if !matches!(t.as_str(), "OM" | "OD") { room.members.clear(); }
+            // Discard untyped NEWMEM profiles when a regular room is identified.
+            if room.kind.is_none() && !matches!(t.as_str(), "OM" | "OD") { room.members.clear(); }
             room.kind = Some(t.clone());
         }
         if let Some(Value::String(name)) = name {
@@ -320,6 +323,36 @@ impl SyncState {
                     if let Value::Document(member) = entry {
                         room.profile(OpenMember::parse(member)?);
                     }
+                }
+            }
+        } else if matches!(doc.get("activeMemberIds"), Some(Value::Array(_))) {
+            // Replace only on an explicit snapshot. Partial LOGINLIST rows omit it.
+            room.members.clear();
+            room.ids(doc, "activeMemberIds");
+        }
+        Ok(())
+    }
+
+    pub(super) fn sync_create(&mut self, body: &Document) -> Result<()> {
+        let Some(Value::Document(doc)) = body.get("chatRoom") else {
+            return Err(Error::Malformed("SYNCCREATE chatRoom"));
+        };
+        let chat = optional_int(body, "chatId")?.filter(|&id| id > 0)
+            .ok_or(Error::Malformed("SYNCCREATE chatId"))?;
+        if optional_int(doc, "chatId")? != Some(chat) || !matches!(doc.get("type"), Some(Value::String(_))) {
+            return Err(Error::Malformed("SYNCCREATE room"));
+        }
+        let last = optional_int(doc, "lastLogId")?.unwrap_or(0);
+        self.room_info(chat, doc)?;
+        self.advance(chat, last);
+        let room = self.rooms.entry(chat).or_default();
+        if let Some(Value::Array(metas)) = doc.get("metas") {
+            for meta in metas {
+                let Value::Document(meta) = meta else { continue };
+                match (optional_int(meta, "type")?, meta.get("content")) {
+                    (Some(3), Some(Value::String(name))) => room.name = Some(name.clone()),
+                    (Some(15), _) => room.team = true,
+                    _ => (),
                 }
             }
         }
@@ -466,6 +499,36 @@ impl SyncState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sync_create_merges_team_room_and_preserves_newer_cursor() {
+        let mut state = SyncState::default();
+        let meta = |kind, content: &str| Value::Document(Document::new()
+            .push("type", Value::Int32(kind)).push("revision", Value::Int64(1))
+            .push("authorId", Value::Int64(42)).push("content", Value::String(content.into()))
+            .push("updatedAt", Value::Int64(100)));
+        let room = Document::new().push("chatId", Value::Int64(7))
+            .push("type", Value::String("MultiChat".into())).push("lastLogId", Value::Int64(21))
+            .push("members", Value::Array(vec![]))
+            .push("activeMemberIds", Value::Array(vec![Value::Int64(42), Value::Int32(17)]))
+            .push("watermarks", Value::Array(vec![Value::Int64(21), Value::Int64(0)]))
+            .push("metas", Value::Array(vec![meta(3, "loco team"),
+                meta(15, r#"{"warehouse":true,"hostId":42,"revision":1}"#)]));
+        let body = |id| Document::new().push("chatId", Value::Int64(id))
+            .push("hostId", Value::Int64(42)).push("chatRoom", Value::Document(room.clone()));
+        assert!(state.sync_create(&body(8)).is_err());
+        assert!(state.rooms.is_empty());
+        state.sync_create(&body(7)).unwrap();
+        assert_eq!(state.chat_kind(7), Some(ChatKind::Multi));
+        assert_eq!(state.rooms[&7].name.as_deref(), Some("loco team"));
+        assert!(state.rooms[&7].team);
+        assert_eq!(state.last_log(7), 21);
+        state.advance(7, 22);
+        state.sync_create(&body(7)).unwrap();
+        assert_eq!(state.last_log(7), 22);
+        state.room_info(7, &Document::new().push("t", Value::String("MultiChat".into()))).unwrap();
+        assert!(state.member(7, 42).unwrap().active && state.member(7, 17).unwrap().active);
+    }
 
     #[test]
     fn open_receipts_never_truncate_a_link_or_fall_back_to_direct() {

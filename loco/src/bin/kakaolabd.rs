@@ -23,6 +23,7 @@ use std::time::{Duration, Instant};
 struct Daemon {
     account: Account,
     initial: Option<SessionConfig>,
+    last_target: Option<(String, u16)>,
     user: i64,
     renew: bool,
     start: Instant,
@@ -104,9 +105,9 @@ fn serve_session<S: TimedStream>(
 
 impl Driver for Daemon {
     type Session = Session;
-    fn connect(&mut self) -> Result<Session> {
+    fn connect(&mut self, resume: bool) -> Result<Session> {
         let path = self.account.state_path();
-        let cfg = match self.initial.take() {
+        let mut cfg = match self.initial.take() {
             Some(cfg) => cfg,
             None => {
                 let mut cfg = self.account.reload().map_err(|_| Error::Malformed("session configuration changed or unavailable"))?;
@@ -114,6 +115,7 @@ impl Driver for Daemon {
                 cfg
             }
         };
+        if resume { cfg.resume_target = self.last_target.take(); }
         let (session, login) = Session::login(cfg)?;
         if !matches!(login.get("chatDatas"), Some(loco::bson::Value::Array(_))) {
             return Err(Error::Malformed("LOGINLIST chatDatas"));
@@ -122,6 +124,7 @@ impl Driver for Daemon {
         if let Some(status) = session.zert_status().filter(|s| s.status != 0) {
             return Err(Error::Status(status.status));
         }
+        self.last_target = Some(session.loco_target().clone());
         Ok(session)
     }
 
@@ -164,7 +167,7 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
     prepare_login(&mut cfg, renew, &account.state_path())?;
     let hub = Hub::new(events::state(&State::Connecting, user));
     hub.cache_offline(&cfg.sync_state);
-    let mut daemon = Daemon { account, initial: Some(cfg), user, renew, start: Instant::now(), hub: hub.clone(),
+    let mut daemon = Daemon { account, initial: Some(cfg), last_target: None, user, renew, start: Instant::now(), hub: hub.clone(),
         jobs: None, rate: Rate::new(max) };
     let _server = Server::start(user, hub)?;
     let error = supervisor::run(&mut daemon);

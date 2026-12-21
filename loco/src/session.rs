@@ -33,6 +33,8 @@ const CHECKIN_NAME: &str = "ticket-loco.kakao.com";
 pub struct Delays {
     /// Offsets from LOGINLIST for SETST, GETMETAS, MEMBER, BLSYNC and MCHATLOGS.
     pub post_login: [Duration; 5],
+    /// Idle time after cold login or a user request. Zero disables automatic transitions.
+    pub away: Duration,
     /// None uses 120 ms per Unicode scalar, clamped to 1..=6 seconds.
     pub typing: Option<Duration>,
     /// Selection delay for emoticons and forwarding.
@@ -43,6 +45,7 @@ impl Default for Delays {
     fn default() -> Self {
         Self {
             post_login: [509, 532, 543, 749, 841].map(Duration::from_millis),
+            away: Duration::from_secs(180),
             typing: None,
             emoticon: Duration::from_secs(2),
         }
@@ -52,6 +55,7 @@ impl Default for Delays {
 impl Delays {
     pub const ZERO: Self = Self {
         post_login: [Duration::ZERO; 5],
+        away: Duration::ZERO,
         typing: Some(Duration::ZERO),
         emoticon: Duration::ZERO,
     };
@@ -131,6 +135,8 @@ pub struct SessionConfig {
     loco_proxy: Option<SocketAddr>,
     /// None resolves the ticket service at login time.
     pub checkin_target: Option<TlsTarget>,
+    /// Previous LOCO host and port. Reuse the configured SNI and proxy.
+    pub resume_target: Option<(String, u16)>,
     pub loco_sni: String,
     pub root_store: Option<RootCertStore>,
     /// Run presence and synchronization after LOGINLIST (default true).
@@ -140,7 +146,7 @@ pub struct SessionConfig {
     pub delays: Delays,
     /// Acknowledge incoming MSGs in open rooms. Explicit open/send receipts remain.
     pub auto_read: bool,
-    /// Monotonic clock for room ticks only. Transport deadlines always use real time.
+    /// Monotonic clock for room ticks and away status. Transport deadlines always use real time.
     pub room_clock: Arc<dyn Fn() -> Instant + Send + Sync>,
     pub write_limits: WriteLimits,
 }
@@ -208,6 +214,7 @@ impl SessionConfig {
             pilsner_zert: false,
             pilsner_listen: false,
             checkin_target: None,
+            resume_target: None,
             loco_sni: "kakao.com".into(),
             root_store: None,
             post_login: true,
@@ -252,6 +259,7 @@ enum Control {
     BlockSync,
     InfoLink(i32),
     Ping,
+    Presence(i32),
     Read { chat: i64, watermark: i64 },
     Sync { chat: i64, cur: i64, max: i64 },
     Get { chat: i64, log: i64 },
@@ -264,6 +272,7 @@ impl Control {
             Self::InfoLink(_) => "INFOLINK",
             Self::BlockSync => "BLSYNC",
             Self::Ping => "PING",
+            Self::Presence(_) => "SETST",
             Self::Read { .. } => "NOTIREAD",
             Self::Sync { .. } => "SYNCMSG",
             Self::Get { .. } => "GETMSGS",
@@ -282,6 +291,7 @@ fn control_deadline(deadline: Instant, expires: Option<Instant>, now: Instant) -
 
 pub struct Session<S: TimedStream = TcpStream> {
     conn: LocoConn<S>,
+    loco_target: (String, u16),
     trace: Option<crate::Trace>,
     renewal: Option<Renewal>,
     media: media::Client,
@@ -300,6 +310,8 @@ pub struct Session<S: TimedStream = TcpStream> {
     receipts: WriteWindow,
     ended: Option<&'static str>,
     idle_since: Instant,
+    last_setst: Option<i32>,
+    away_at: Option<Instant>,
     ping_interval: Duration,
     control_dirty: bool,
     // Control traffic is independent of the application's current request.
@@ -343,13 +355,6 @@ impl<S: TimedStream> Session<S> {
         cfg: SessionConfig,
         mut connect: impl FnMut(&Route, String, Option<RootCertStore>) -> Result<LocoConn<S>>,
     ) -> Result<(Self, Document)> {
-        let (checkin, name) = match cfg.checkin_target {
-            Some(target) => (
-                Route::from_addr(target.connect_addr, cfg.loco_proxy),
-                target.server_name,
-            ),
-            None => (Route::new(CHECKIN_NAME, 995, cfg.loco_proxy)?, CHECKIN_NAME.into()),
-        };
         let mut leg = |route: &Route, name: String| -> Result<LocoConn<S>> {
             let mut conn = connect(route, name, cfg.root_store.clone())?;
             conn.trace = cfg.trace.clone().map(|t| match &route.proxied_to {
@@ -358,22 +363,32 @@ impl<S: TimedStream> Session<S> {
             });
             Ok(conn)
         };
-        let mut open = || -> Result<LocoConn<S>> {
-            let mut ticket = leg(&checkin, name.clone())?;
-            let body = winqt::checkin(&cfg.profile, cfg.user_id);
-            let request = ticket.next_request("CHECKIN", body.encode());
-            ticket.send(&request)?;
-            let reply = ticket.recv_until(Instant::now() + REPLY_TIMEOUT)?;
-            if reply.header.packet_id != request.header.packet_id {
-                return Err(Error::Malformed("CHECKIN packet id"));
-            }
-            check_reply(&reply, "CHECKIN")?;
-            let (host, port) = winqt::checkin_endpoint(&reply.body)?;
-            drop(ticket);
+        let mut open = |resume: Option<(String, u16)>| -> Result<_> {
+            let (host, port) = if let Some(target) = resume {
+                target
+            } else {
+                let (checkin, name) = match &cfg.checkin_target {
+                    Some(target) => (
+                        Route::from_addr(target.connect_addr, cfg.loco_proxy),
+                        target.server_name.clone(),
+                    ),
+                    None => (Route::new(CHECKIN_NAME, 995, cfg.loco_proxy)?, CHECKIN_NAME.into()),
+                };
+                let mut ticket = leg(&checkin, name)?;
+                let body = winqt::checkin(&cfg.profile, cfg.user_id);
+                let request = ticket.next_request("CHECKIN", body.encode());
+                ticket.send(&request)?;
+                let reply = ticket.recv_until(Instant::now() + REPLY_TIMEOUT)?;
+                if reply.header.packet_id != request.header.packet_id {
+                    return Err(Error::Malformed("CHECKIN packet id"));
+                }
+                check_reply(&reply, "CHECKIN")?;
+                winqt::checkin_endpoint(&reply.body)?
+            };
             let route = Route::new(&host, port, cfg.loco_proxy)?;
             let mut conn = leg(&route, cfg.loco_sni.clone())?;
             conn.set_next_request_id(2);
-            Ok(conn)
+            Ok((conn, (host, port)))
         };
         // Snapshot only cursors for the login plan. Do not clone cached attachments.
         let previous = SyncState {
@@ -381,8 +396,11 @@ impl<S: TimedStream> Session<S> {
             meta_revision: cfg.sync_state.meta_revision.clone(),
             ..Default::default()
         };
+        let mut resumed = cfg.resume_target.is_some();
+        let (conn, loco_target) = open(cfg.resume_target)?;
         let mut session = Self {
-            conn: open()?,
+            conn,
+            loco_target,
             trace: cfg.trace.clone(),
             renewal: cfg.renewal,
             zert: None,
@@ -401,6 +419,8 @@ impl<S: TimedStream> Session<S> {
             },
             queued: VecDeque::new(),
             idle_since: Instant::now(),
+            last_setst: None,
+            away_at: None,
             control_dirty: false,
             ping_interval: Duration::from_secs(cfg.profile.ping_interval_secs),
             pending: HashMap::new(),
@@ -438,7 +458,9 @@ impl<S: TimedStream> Session<S> {
         };
         // Match the LOGINLIST packet before interpreting its status. A control
         // reply interleaved with login may fail with the same status code.
-        let id = session.send("LOGINLIST", &login.to_document(&cfg.profile))?;
+        let mut body = login.to_document(&cfg.profile);
+        if resumed { body = body.push("bg", Value::Bool(true)).sorted(); }
+        let id = session.send("LOGINLIST", &body)?;
         let (_, reply) = session.wait_matching(&[(id, "LOGINLIST")], Instant::now() + REPLY_TIMEOUT)?;
         let reply = match (check_reply(&reply, "LOGINLIST"), &mut session.renewal) {
             (Ok(()), _) => reply,
@@ -446,7 +468,9 @@ impl<S: TimedStream> Session<S> {
             (Err(Error::Status(-950)), Some(renewal)) => {
                 (login.oauth_token, _) = renewal.renew(cfg.trace.as_ref())?;
                 drop(session.conn);
-                session.conn = open()?;
+                // The opt-in renewal retry always starts a fresh CHECKIN.
+                resumed = false;
+                (session.conn, session.loco_target) = open(None)?;
                 session.pending.clear();
                 session.queued.clear();
                 session.send_request("LOGINLIST", login.to_document(&cfg.profile))?
@@ -455,13 +479,23 @@ impl<S: TimedStream> Session<S> {
         };
         session.media.access = login.oauth_token;
         let start = Instant::now();
+        if cfg.post_login && !resumed {
+            session.arm_away()?;
+        }
         let login = Document::decode(&reply.body)?;
         let mut known = cfg.known_user_ids;
         known.insert(cfg.user_id);
         let plan = session.state.login_plan(&login, &previous, known)?;
         session.start_pilsner(cfg.pilsner_zert, cfg.pilsner_listen, cfg.streaming)?;
         if cfg.post_login {
-            session.post_login(start, plan)?;
+            if resumed {
+                session.send_request("GETTOKEN", winqt::gettoken())?;
+            } else {
+                session.cold_start(start, &plan)?;
+            }
+            if !plan.chat_ids.is_empty() {
+                session.send_request("MCHATLOGS", winqt::mchatlogs(&plan.chat_ids, &plan.sinces))?;
+            }
         }
         Ok((session, login))
     }
@@ -474,6 +508,11 @@ impl<S: TimedStream> Session<S> {
         let (access, rotated) = renewal.renew(self.trace.as_ref())?;
         self.media.access = access;
         Ok(rotated)
+    }
+
+    /// Logical LOCO endpoint, independent of the underlying proxy socket.
+    pub fn loco_target(&self) -> &(String, u16) {
+        &self.loco_target
     }
 
     pub fn sync_state(&self) -> &SyncState {
@@ -499,7 +538,7 @@ impl<S: TimedStream> Session<S> {
             .filter(|log| log.kind != 0 && !log.is_deleted())
     }
 
-    fn post_login(&mut self, start: Instant, mut plan: sync::LoginPlan) -> Result<()> {
+    fn cold_start(&mut self, start: Instant, plan: &sync::LoginPlan) -> Result<()> {
         let [presence, metas, members, block, history] = self.delays.post_login;
         self.pace(start, presence)?;
         self.send_request("SETST", winqt::setst(1))?;
@@ -508,27 +547,24 @@ impl<S: TimedStream> Session<S> {
             self.send_request("GETMETAS", winqt::getmetas(&plan.metas))?;
         }
         self.pace(start, members)?;
-        if let Some((last, ids)) = plan.members.pop() {
-            for (chat, users) in plan.members {
-                self.send_request("MEMBER", winqt::member(chat, &users))?;
+        if let Some(((last, ids), earlier)) = plan.members.split_last() {
+            for (chat, users) in earlier {
+                self.send_request("MEMBER", winqt::member(*chat, users))?;
             }
-            let member = self.conn.next_request("MEMBER", winqt::member(last, &ids).encode());
+            let member = self.conn.next_request("MEMBER", winqt::member(*last, ids).encode());
             let token = self.conn.next_request("GETTOKEN", winqt::gettoken().encode());
             self.conn.send_pair(&member, &token)?;
             self.wait_replies(vec![
                 (member.header.packet_id, "MEMBER"),
                 (token.header.packet_id, "GETTOKEN"),
-            ], Some(last))?;
+            ], Some(*last))?;
         } else {
             self.send_request("GETTOKEN", winqt::gettoken())?;
         }
         self.pace(start, block)?;
         // Neither timeline contains a BLSYNC response. Accept a late one.
         self.control(Control::BlockSync)?;
-        if !plan.chat_ids.is_empty() {
-            self.pace(start, history)?;
-            self.send_request("MCHATLOGS", winqt::mchatlogs(&plan.chat_ids, &plan.sinces))?;
-        }
+        if !plan.chat_ids.is_empty() { self.pace(start, history)?; }
         Ok(())
     }
 
@@ -537,6 +573,22 @@ impl<S: TimedStream> Session<S> {
             Some(method) => Err(Error::SessionEnded(method)),
             None => Ok(()),
         }
+    }
+
+    fn arm_away(&mut self) -> Result<()> {
+        if !self.delays.away.is_zero() {
+            self.away_at = Some((self.room_clock)().checked_add(self.delays.away)
+                .ok_or(Error::Malformed("away delay"))?);
+        }
+        Ok(())
+    }
+
+    fn record_write(&mut self) -> Result<()> {
+        self.writes.record()?;
+        if !self.delays.away.is_zero() && self.last_setst != Some(1) {
+            self.control(Control::Presence(1))?;
+        }
+        self.arm_away()
     }
 
     fn send(&mut self, method: &str, body: &Document) -> Result<u32> {
@@ -566,8 +618,9 @@ impl<S: TimedStream> Session<S> {
             }
         }
         let bytes = body.encode();
-        if matches!(method, "WRITE" | "FORWARD" | "MODIFYMSG" | "DELETEMSG") {
-            self.writes.record()?;
+        if matches!(method, "WRITE" | "FORWARD" | "MODIFYMSG" | "DELETEMSG"
+            | "SETMEMTYPE" | "KICKMEM" | "KLDELITEM") {
+            self.record_write()?;
         }
         // Consume before transport, including on uncertain delivery. Raw callers
         // supply their own ID, so resume immediately after the actual wire value.
@@ -579,6 +632,9 @@ impl<S: TimedStream> Session<S> {
         }
         let packet = self.conn.next_request(method, bytes);
         self.conn.send(&packet)?;
+        if let ("SETST", Some(&Value::Int32(st))) = (method, body.get("st")) {
+            self.last_setst = Some(st);
+        }
         self.idle_since = Instant::now();
         Ok(packet.header.packet_id)
     }
@@ -616,6 +672,7 @@ impl<S: TimedStream> Session<S> {
             Control::InfoLink(link) => winqt::infolink(link),
             Control::BlockSync => winqt::blsync(1, 1),
             Control::Ping => winqt::ping(),
+            Control::Presence(st) => winqt::setst(st),
             Control::Read { chat, watermark } => self.state.receipt(chat, watermark)?,
             Control::Sync { chat, cur, max } => self.sync_body(chat, cur, max),
             Control::Get { chat, log } => winqt::getmsgs(chat, &[log]),
@@ -684,7 +741,7 @@ impl<S: TimedStream> Session<S> {
         self.active()?;
         if let Some((control, _)) = self.pending.remove(&packet.header.packet_id) {
             check_reply(&packet, control.method())?;
-            self.control_dirty |= !matches!(control, Control::Ping | Control::BlockSync);
+            self.control_dirty |= !matches!(control, Control::Ping | Control::Presence(_) | Control::BlockSync);
             match control {
                 Control::InfoLink(link) => self.merge_infolink(i64::from(link), &packet)?,
                 Control::Read { chat, watermark } => self.state.read_through(chat, watermark),
@@ -751,6 +808,10 @@ impl<S: TimedStream> Session<S> {
             }
         }
         match &incoming {
+            Push::Other { method, body } if method == "SYNCCREATE" => {
+                self.state.sync_create(body)?;
+                self.control_dirty = true;
+            }
             Push::SyncLinkUp(link) | Push::LinkUpdated(link) => self.state.link_update(link),
             Push::Bots { chat_id, bots, revision, .. } => {
                 if self.state.bots.get(chat_id).is_none_or(|old| old.revision < *revision) {
@@ -1037,6 +1098,18 @@ impl<S: TimedStream> Session<S> {
             .checked_add(timeout)
             .ok_or(Error::Malformed("timeout"))?;
         loop {
+            let mut until = deadline;
+            if let Some(due) = self.away_at {
+                let remaining = due.saturating_duration_since((self.room_clock)());
+                if remaining.is_zero() {
+                    self.away_at = None;
+                    if self.last_setst == Some(1) {
+                        self.control(Control::Presence(2))?;
+                    }
+                } else if let Some(wake) = Instant::now().checked_add(remaining) {
+                    until = until.min(wake);
+                }
+            }
             if !self.queued.is_empty() {
                 self.room_ticks(deadline)?;
                 // A queued message can have been superseded while waiting for a reply.
@@ -1060,7 +1133,6 @@ impl<S: TimedStream> Session<S> {
                 self.room_ticks(deadline)?;
                 return Ok(Some(Push::Pilsner(frame)));
             }
-            let mut until = deadline;
             if self.subscription.is_some() {
                 until = until.min(Instant::now() + Duration::from_millis(100));
             }
@@ -1160,7 +1232,6 @@ impl<S: TimedStream> Session<S> {
         self.active()?;
         if user_id <= 0 || !matches!(member_type, 2 | 4) { return Err(Error::Malformed("member type")); }
         let link = self.state.wire_link(chat_id)?.ok_or(Error::Malformed("open chat li"))?;
-        self.writes.record()?;
         self.send_request("SETMEMTYPE", winqt::setmemtype(chat_id, link, &[(user_id, member_type)]))?;
         Ok(())
     }
@@ -1171,7 +1242,6 @@ impl<S: TimedStream> Session<S> {
         self.active()?;
         if user_id <= 0 || user_id == self.user_id { return Err(Error::Malformed("kick target")); }
         let link = self.state.wire_link(chat_id)?.ok_or(Error::Malformed("open chat li"))?;
-        self.writes.record()?;
         let packet = self.send_request("KICKMEM", winqt::kickmem(chat_id, link, user_id, false))?;
         winqt::optional_int(&Document::decode(&packet.body)?, "kid")?.ok_or(Error::Malformed("kid"))
     }
@@ -1181,7 +1251,6 @@ impl<S: TimedStream> Session<S> {
         self.active()?;
         if kid <= 0 { return Err(Error::Malformed("kid")); }
         let link = self.state.wire_link(chat_id)?.ok_or(Error::Malformed("open chat li"))?;
-        self.writes.record()?;
         self.send_request("KLDELITEM", winqt::kldelitem(chat_id, kid, link))?;
         Ok(())
     }

@@ -41,7 +41,7 @@ impl<S: TimedStream> Session<S> {
             winqt::reaction_remove(chat, log, item, "*/*", &auth)
         };
         let http = request.as_http()?;
-        self.writes.record()?;
+        self.record_write()?;
         let response = self.send_http(&http)?;
         if response.status != 200 { return Err(Error::HttpStatus(response.status)); }
         let body: serde_json::Value = serde_json::from_slice(&response.body)

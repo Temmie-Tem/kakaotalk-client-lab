@@ -268,6 +268,7 @@ impl Scenario for Reactions {
         s.write_all(&reaction_push(7, 42, 1, false)).unwrap();
         let start = now();
         harness::exchange(&mut s, 4, "NOTIREAD", loco::winqt::notiread(7, 42));
+        harness::exchange(&mut s, 5, "SETST", loco::winqt::setst(1));
         for id in [3, 5] {
             // END_HEADERS | END_STREAM on HEADERS: no body or DATA frame.
             let block = frame(&mut *h, 1, 5, id);
@@ -288,7 +289,7 @@ impl Scenario for Reactions {
             s.flush().unwrap();
         }
         // No ACTION, WRITE or second room open.
-        harness::exchange(&mut s, 5, "PING", loco::winqt::ping());
+        harness::exchange(&mut s, 6, "PING", loco::winqt::ping());
     }
 
     fn check<S: TimedStream>(self, session: &mut Session<S>, _: Document) {
@@ -341,7 +342,8 @@ fn reaction_guards_and_response_errors_do_not_retry_or_require_a_push() {
             s.write_all(&harness::frame(2, "LOGINLIST", status(0))).unwrap();
             harness::exchange(&mut s, 3, "CHATONROOM", loco::winqt::chatonroom(7, 0));
             harness::exchange(&mut s, 4, "NOTIREAD", loco::winqt::notiread(7, 42));
-            harness::exchange(&mut s, 5, "PING", loco::winqt::ping());
+            harness::exchange(&mut s, 5, "SETST", loco::winqt::setst(1));
+            harness::exchange(&mut s, 6, "PING", loco::winqt::ping());
         }
 
         fn check<S: TimedStream>(self, session: &mut Session<S>, _: Document) {
