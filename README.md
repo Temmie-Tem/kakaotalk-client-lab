@@ -16,7 +16,7 @@ Linux ARM64와 x86_64에서 동작하는 경량 Rust 카카오톡 클라이언�
 | 자료 | 범위 |
 |---|---|
 | [단일 세션 구조와 실행법](ARCH.ko.md) | kakaolabd, kakaolabctl, 로컬 IPC, 재접속·중복 로그인 방지와 발신 제한 |
-| [Rust 클라이언트 실서버 검증 기록](spec/LIVE_TESTS.ko.md) | 로그인·송수신·읽음·공유·수정·삭제 시험 11건과 미확인 기능 |
+| [Rust 클라이언트 실서버 검증 기록](spec/LIVE_TESTS.ko.md) | 로그인·송수신·오픈채팅·팀채팅·봇 등 시험 52건과 미확인 기능 |
 | [LOCO 프로토콜 정리](spec/LOCO.ko.md) | win_qt 관찰 결과 기반 명령·메시지 타입·푸시·HTTP 보조 API |
 | [미확인 항목과 관찰 우선순위](spec/GAPS.ko.md) | 기존 프로젝트 대비 차이, 미관찰 명령, 남은 검증 |
 | [loco 크레이트](loco/) | Rust 코덱·세션·win_qt 프로필, 정제된 시험 벡터(`loco/vectors/`), `./check.sh`로 x86_64·ARM64 검증 |
